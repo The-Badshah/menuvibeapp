@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { useLoaderData, Link } from "react-router";
+import { Link } from "react-router";
+import type { Route } from "./+types/menu";
 import {
   Phone,
   WhatsappLogo,
@@ -53,22 +54,12 @@ type OrderRecord = {
   itemsCount: number;
 };
 
-type LoaderData = {
-  slug: string;
-  storeName: string;
-  phone: string;
-  whatsapp: string;
-  upiId: string;
-  gstRate: number;
-  deliveryFee: number;
-  items: MenuProduct[];
-};
-
 const SAMPLE_ITEMS: MenuProduct[] = [
   {
     id: "item-1",
     name: "Crispy Veg Burger",
-    description: "Golden toasted bun, crunchy spiced patty, house mayo & crisp lettuce.",
+    description:
+      "Golden toasted bun, crunchy spiced patty, house mayo & crisp lettuce.",
     price: 99,
     category: "Starter",
     isVeg: true,
@@ -81,7 +72,8 @@ const SAMPLE_ITEMS: MenuProduct[] = [
   {
     id: "item-2",
     name: "Paneer Tikka Roll",
-    description: "Char-grilled cottage cheese cubes, mint chutney & onions wrapped warm.",
+    description:
+      "Char-grilled cottage cheese cubes, mint chutney & onions wrapped warm.",
     price: 139,
     category: "Starter",
     isVeg: true,
@@ -93,7 +85,8 @@ const SAMPLE_ITEMS: MenuProduct[] = [
   {
     id: "item-3",
     name: "Smoky Peri-Peri Chicken Bowl",
-    description: "Flame-seared chicken strips served over seasoned rice & house sauce.",
+    description:
+      "Flame-seared chicken strips served over seasoned rice & house sauce.",
     price: 189,
     category: "Main course",
     isVeg: false,
@@ -106,7 +99,8 @@ const SAMPLE_ITEMS: MenuProduct[] = [
   {
     id: "item-4",
     name: "Wok Hakka Noodles",
-    description: "High-flame tossed noodles with garden veggies, soy & roasted garlic.",
+    description:
+      "High-flame tossed noodles with garden veggies, soy & roasted garlic.",
     price: 129,
     category: "Main course",
     isVeg: true,
@@ -145,28 +139,38 @@ const ORDER_STEPS = [
   "Completed",
 ];
 
-export async function loader({ params, context }: { params: { slug?: string }; context?: any }): Promise<LoaderData> {
-  const slug = decodeURIComponent(params?.slug || "menuvibe.pro");
+export async function loader({ params, context }: Route.LoaderArgs) {
+  const slug = decodeURIComponent(params.slug || "chhoti-haveli");
 
-  let storeName = slug
-    .split(/[-.]/)
-    .filter(Boolean)
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(" ");
+  let storeName =
+    slug.toLowerCase() === "chhoti-haveli" ||
+    slug.toLowerCase() === "menuvibe.pro"
+      ? "Chhoti Haveli"
+      : slug
+          .split(/[-.]/)
+          .filter(Boolean)
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(" ");
 
-  let phone = "+919876543210";
-  let whatsapp = "919876543210";
-  let upiId = "menuvibe@upi";
+  let ownerName = "Vivek Shah";
+  let address = "Manak Vihar, Ashok Nagar, New Delhi";
+  let phone = "+919204296718";
+  let whatsapp = "919204296718";
+  let upiId = "9204296718@upi";
   let gstRate = 0.05;
   let deliveryFee = 29;
   let customItems: MenuProduct[] = [];
 
   try {
-    const env = context?.cloudflare?.env || context?.env || {};
+    const cfContext = context as {
+      cloudflare?: { env?: Record<string, any> };
+    };
+    const env = cfContext?.cloudflare?.env || {};
     const kv = env.MENU_KV || env.AEO_KV;
 
     if (kv && typeof kv.get === "function") {
-      const sites = ((await kv.get("sites", "json").catch(() => null)) as any[]) || [];
+      const sites =
+        ((await kv.get("sites", "json").catch(() => null)) as any[]) || [];
       if (Array.isArray(sites)) {
         const matched = sites.find(
           (s: any) =>
@@ -176,26 +180,33 @@ export async function loader({ params, context }: { params: { slug?: string }; c
         if (matched?.name) storeName = String(matched.name);
       }
 
-      const menuData = (await kv.get(`menu:${slug}`, "json").catch(() => null)) as any;
+      const menuData = (await kv
+        .get(`menu:${slug}`, "json")
+        .catch(() => null)) as any;
       if (menuData && typeof menuData === "object") {
         if (menuData.storeName) storeName = String(menuData.storeName);
+        if (menuData.ownerName) ownerName = String(menuData.ownerName);
+        if (menuData.address) address = String(menuData.address);
         if (menuData.phone) phone = String(menuData.phone);
         if (menuData.whatsapp) whatsapp = String(menuData.whatsapp);
         if (menuData.upiId) upiId = String(menuData.upiId);
         if (typeof menuData.gstRate === "number") gstRate = menuData.gstRate;
-        if (typeof menuData.deliveryFee === "number") deliveryFee = menuData.deliveryFee;
+        if (typeof menuData.deliveryFee === "number")
+          deliveryFee = menuData.deliveryFee;
         if (Array.isArray(menuData.items) && menuData.items.length > 0) {
           customItems = menuData.items;
         }
       }
     }
   } catch {
-    // Fallback to default store values
+    // Fallback to safe defaults
   }
 
   return {
     slug,
-    storeName: storeName || "MenuVibe Kitchen",
+    storeName: storeName || "Chhoti Haveli",
+    ownerName,
+    address,
     phone,
     whatsapp,
     upiId,
@@ -205,11 +216,22 @@ export async function loader({ params, context }: { params: { slug?: string }; c
   };
 }
 
-export default function StoreMenuPage() {
-  const { slug, storeName, phone, whatsapp, upiId, gstRate, deliveryFee, items } =
-    useLoaderData() as LoaderData;
+export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
+  const {
+    slug,
+    storeName,
+    address,
+    phone,
+    whatsapp,
+    upiId,
+    gstRate,
+    deliveryFee,
+    items,
+  } = loaderData;
 
-  const [tab, setTab] = useState<"home" | "offers" | "orders" | "favorites">("home");
+  const [tab, setTab] = useState<"home" | "offers" | "orders" | "favorites">(
+    "home"
+  );
   const [search, setSearch] = useState("");
   const [pureVeg, setPureVeg] = useState(false);
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("All");
@@ -222,9 +244,9 @@ export default function StoreMenuPage() {
 
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
-  const [orderMode, setOrderMode] = useState<"Dine-in" | "Takeaway" | "Delivery">(
-    "Dine-in"
-  );
+  const [orderMode, setOrderMode] = useState<
+    "Dine-in" | "Takeaway" | "Delivery"
+  >("Dine-in");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [tableOrAddress, setTableOrAddress] = useState("");
@@ -246,7 +268,9 @@ export default function StoreMenuPage() {
 
   function toggleAddon(addonId: string) {
     setModalAddons((prev) =>
-      prev.includes(addonId) ? prev.filter((id) => id !== addonId) : [...prev, addonId]
+      prev.includes(addonId)
+        ? prev.filter((id) => id !== addonId)
+        : [...prev, addonId]
     );
   }
 
@@ -296,7 +320,8 @@ export default function StoreMenuPage() {
     [cart]
   );
   const gstAmount = Math.round(subtotal * gstRate);
-  const appliedDelivery = orderMode === "Delivery" && subtotal > 0 ? deliveryFee : 0;
+  const appliedDelivery =
+    orderMode === "Delivery" && subtotal > 0 ? deliveryFee : 0;
   const grandTotal = subtotal + gstAmount + appliedDelivery;
   const totalCartItems = cart.reduce((sum, l) => sum + l.qty, 0);
 
@@ -345,10 +370,16 @@ export default function StoreMenuPage() {
 
     const newOrder: OrderRecord = {
       id: `MV-${Math.floor(100000 + Math.random() * 900000)}`,
-      createdAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      createdAt: new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
       mode: orderMode,
       paymentMethod,
-      utr: paymentMethod === "UPI QR" ? utrCode.trim() || "UPI-PENDING" : undefined,
+      utr:
+        paymentMethod === "UPI QR"
+          ? utrCode.trim() || "UPI-PENDING"
+          : undefined,
       total: grandTotal,
       statusStep: 1,
       itemsCount: totalCartItems,
@@ -406,7 +437,7 @@ export default function StoreMenuPage() {
                 </span>
               </div>
               <p className="text-xs text-[#b8ab9c] mt-1">
-                Freshly prepared · Fast table &amp; takeaway service · {slug}
+                {address} · {slug}
               </p>
             </div>
             <Link
@@ -426,12 +457,18 @@ export default function StoreMenuPage() {
               <span>Call</span>
             </a>
             <a
-              href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hi ${storeName}, I want to place an order.`)}`}
+              href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(
+                `Hi ${storeName}, I want to place an order.`
+              )}`}
               target="_blank"
               rel="noreferrer"
               className="flex items-center justify-center gap-1.5 rounded-xl bg-[#1f1914] hover:bg-[#29211b] border border-[#322921] py-2 text-xs font-medium text-[#f5efe6]"
             >
-              <WhatsappLogo size={15} weight="fill" className="text-emerald-400" />
+              <WhatsappLogo
+                size={15}
+                weight="fill"
+                className="text-emerald-400"
+              />
               <span>WhatsApp</span>
             </a>
             <button
@@ -439,15 +476,23 @@ export default function StoreMenuPage() {
               onClick={handleShare}
               className="flex items-center justify-center gap-1.5 rounded-xl bg-[#1f1914] hover:bg-[#29211b] border border-[#322921] py-2 text-xs font-medium text-[#f5efe6]"
             >
-              <ShareNetwork size={15} weight="bold" className="text-amber-400" />
+              <ShareNetwork
+                size={15}
+                weight="bold"
+                className="text-amber-400"
+              />
               <span>Share</span>
             </button>
           </div>
 
           <div className="rounded-xl bg-gradient-to-r from-amber-500/20 via-orange-500/15 to-transparent border border-amber-500/30 px-3.5 py-2.5 flex items-center justify-between gap-2">
             <div className="text-xs">
-              <span className="font-semibold text-amber-300">Limited Time Offer:</span>{" "}
-              <span className="text-[#eadfd2]">Chef bestsellers highlighted with fast prep.</span>
+              <span className="font-semibold text-amber-300">
+                Limited Time Offer:
+              </span>{" "}
+              <span className="text-[#eadfd2]">
+                Chef bestsellers highlighted with fast prep.
+              </span>
             </div>
             <button
               type="button"
@@ -520,7 +565,11 @@ export default function StoreMenuPage() {
               <div className="rounded-2xl bg-[#17120e] border border-amber-500/35 p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <CheckCircle size={18} weight="fill" className="text-emerald-400" />
+                    <CheckCircle
+                      size={18}
+                      weight="fill"
+                      className="text-emerald-400"
+                    />
                     <span className="text-sm font-semibold text-white">
                       Order #{activeOrder.id}
                     </span>
@@ -531,45 +580,34 @@ export default function StoreMenuPage() {
                 </div>
                 <p className="text-xs text-[#b8ab9c]">
                   Payment: {activeOrder.paymentMethod}
-                  {activeOrder.utr ? ` (UTR: ${activeOrder.utr})` : ""} · Placed at{" "}
-                  {activeOrder.createdAt}
+                  {activeOrder.utr ? ` (UTR: ${activeOrder.utr})` : ""} · Placed
+                  at {activeOrder.createdAt}
                 </p>
                 <div className="space-y-1.5 pt-1">
                   {ORDER_STEPS.map((stepLabel, idx) => {
                     const stepNum = idx + 1;
                     const done = stepNum <= activeOrder.statusStep;
                     return (
-                      <div key={stepLabel} className="flex items-center gap-2 text-xs">
+                      <div
+                        key={stepLabel}
+                        className="flex items-center gap-2 text-xs"
+                      >
                         <span
                           className={`w-2 h-2 rounded-full ${
                             done ? "bg-amber-400" : "bg-[#342b23]"
                           }`}
                         />
-                        <span className={done ? "text-white font-medium" : "text-[#7d7062]"}>
+                        <span
+                          className={
+                            done
+                              ? "text-white font-medium"
+                              : "text-[#7d7062]"
+                          }
+                        >
                           {stepLabel}
                         </span>
                       </div>
                     );
                   })}
                 </div>
-              </div>
-            )}
-
-            {orders.length === 0 ? (
-              <div className="rounded-2xl bg-[#17120e] border border-[#2a231d] p-8 text-center text-xs text-[#9c8e7e]">
-                No orders placed yet in this session. Add items to your cart to place an order.
-              </div>
-            ) : (
-              orders.map((ord) => (
-                <div
-                  key={ord.id}
-                  onClick={() => setActiveOrder(ord)}
-                  className="rounded-xl bg-[#17120e] border border-[#2a231d] p-3.5 flex items-center justify-between cursor-pointer hover:border-amber-500/40"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-white">Order #{ord.id}</p>
-                    <p className="text-xs text-[#9c8e7e]">
-                      {ord.itemsCount} items · {ord.mode} · {ord.paymentMethod}
-                    </p>
-                  </div>
-                 
+  
