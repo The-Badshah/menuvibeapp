@@ -6,6 +6,7 @@ const ITEMS = [
   { id: "2", name: "Paneer Tikka Roll", price: 139, cat: "Starter", veg: true },
   { id: "3", name: "Peri-Peri Chicken Bowl", price: 189, cat: "Main course", veg: false },
   { id: "4", name: "Cold Coffee Frappe", price: 89, cat: "Drinks", veg: true },
+  { id: "5", name: "Mini Chocolate", price: 2, cat: "Dessert", veg: true },
 ];
 
 type OrderMode = "Dine-in" | "Takeaway" | "Delivery";
@@ -385,4 +386,5 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
       </div>
     </div>
   );
-}
+  }
+      
