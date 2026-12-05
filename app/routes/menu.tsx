@@ -9,7 +9,38 @@ const ITEMS = [
 ];
 
 type OrderMode = "Dine-in" | "Takeaway" | "Delivery";
-type PaymentMethod = "Pay Later" | "UPI QR";
+type PaymentMethod = "Pay Later" | "Razorpay";
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, any>) => {
+      open: () => void;
+    };
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined") return resolve(false);
+    if (window.Razorpay) return resolve(true);
+
+    const existing = document.querySelector(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    ) as HTMLScriptElement | null;
+    if (existing) {
+      existing.addEventListener("load", () => resolve(true));
+      existing.addEventListener("error", () => resolve(false));
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 export async function loader({ params }: Route.LoaderArgs) {
   const slug = params.slug || "chhoti-haveli";
@@ -21,51 +52,133 @@ export async function loader({ params }: Route.LoaderArgs) {
     slug,
     storeName,
     phone: "+919204296718",
-    upiId: "9204296718@upi",
     deliveryFee: 29,
     address: "Manak Vihar, Ashok Nagar, New Delhi",
   };
 }
 
 export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
-  const { slug, storeName, phone, upiId, deliveryFee, address } = loaderData;
+  const { slug, storeName, phone, deliveryFee, address } = loaderData;
   const [vegOnly, setVegOnly] = useState(false);
   const [cartCount, setCartCount] = useState(0);
   const [subtotal, setSubtotal] = useState(0);
 
   const [orderMode, setOrderMode] = useState<OrderMode>("Dine-in");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("Pay Later");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("Razorpay");
   const [tableOrAddress, setTableOrAddress] = useState("");
-  const [utr, setUtr] = useState("");
-  const [utrError, setUtrError] = useState("");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
   const [placedMsg, setPlacedMsg] = useState("");
 
   const visibleItems = vegOnly ? ITEMS.filter((i) => i.veg) : ITEMS;
   const appliedDelivery = orderMode === "Delivery" && subtotal > 0 ? deliveryFee : 0;
   const grandTotal = subtotal + appliedDelivery;
 
-  function handleConfirmOrder() {
-    if (paymentMethod === "UPI QR" && !utr.trim()) {
-      setUtrError("UPI QR ke liye UTR / Ref ID daalna zaroori hai.");
-      return;
-    }
-
-    setUtrError("");
+  function completeOrder(paymentLabel: string) {
     const locText = tableOrAddress.trim() ? ` (${tableOrAddress.trim()})` : "";
-    const payText =
-      paymentMethod === "UPI QR"
-        ? `UPI QR · UTR: ${utr.trim()}`
-        : "Pay Later";
-
     setPlacedMsg(
-      `Order placed at ${storeName}: ${cartCount} item(s), ₹${grandTotal} · ${orderMode}${locText} · ${payText}`
+      `Order confirmed at ${storeName}: ${cartCount} item(s), ₹${grandTotal} · ${orderMode}${locText} · ${paymentLabel}`
     );
     setCartCount(0);
     setSubtotal(0);
     setTableOrAddress("");
-    setUtr("");
     setCheckoutOpen(false);
+  }
+
+  async function handleConfirmOrder() {
+    if (grandTotal < 1 || processing) return;
+    setErrorMsg("");
+
+    if (paymentMethod === "Pay Later") {
+      completeOrder("Pay Later");
+      return;
+    }
+
+    setProcessing(true);
+    try {
+      const sdkLoaded = await loadRazorpayScript();
+      if (!sdkLoaded || !window.Razorpay) {
+        setErrorMsg("Razorpay checkout load nahi ho paya. Dobara koshish karein.");
+        setProcessing(false);
+        return;
+      }
+
+      const orderRes = await fetch("/api/razorpay/order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amountInRupees: grandTotal,
+          slug,
+          orderMode,
+        }),
+      });
+
+      const orderData = (await orderRes.json()) as any;
+      if (!orderRes.ok || !orderData?.razorpayOrderId || !orderData?.keyId) {
+        setErrorMsg(orderData?.error || "Razorpay order create nahi ho paya.");
+        setProcessing(false);
+        return;
+      }
+
+      const rzp = new window.Razorpay({
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency || "INR",
+        name: storeName,
+        description: `${orderMode} Order (${cartCount} items)`,
+        order_id: orderData.razorpayOrderId,
+        handler: async (response: {
+          razorpay_payment_id: string;
+          razorpay_order_id: string;
+          razorpay_signature: string;
+        }) => {
+          try {
+            const verifyRes = await fetch("/api/razorpay/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                ...response,
+                orderSummary: {
+                  slug,
+                  storeName,
+                  orderMode,
+                  tableOrAddress: tableOrAddress.trim(),
+                  itemsCount: cartCount,
+                  amountInRupees: grandTotal,
+                },
+              }),
+            });
+
+            const verifyData = (await verifyRes.json()) as any;
+            if (!verifyRes.ok || !verifyData?.verified) {
+              setErrorMsg(
+                verifyData?.error || "Payment verification fail ho gaya."
+              );
+              setProcessing(false);
+              return;
+            }
+
+            completeOrder(`PAID via Razorpay (${response.razorpay_payment_id})`);
+          } catch {
+            setErrorMsg("Payment verify karte waqt network error aaya.");
+          } finally {
+            setProcessing(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setProcessing(false);
+            setErrorMsg("Payment complete nahi hua. Order confirm nahi kiya gaya.");
+          },
+        },
+      });
+
+      rzp.open();
+    } catch {
+      setErrorMsg("Razorpay payment start karne mein error aaya.");
+      setProcessing(false);
+    }
   }
 
   return (
@@ -145,7 +258,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                   setCartCount((c) => c + 1);
                   setSubtotal((t) => t + item.price);
                   setPlacedMsg("");
-                  setUtrError("");
+                  setErrorMsg("");
                 }}
                 className="rounded-xl bg-amber-500 text-[#0d0b09] font-bold text-xs px-3.5 py-2"
               >
@@ -163,7 +276,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
             <button
               type="button"
               onClick={() => {
-                setUtrError("");
+                setErrorMsg("");
                 setCheckoutOpen(true);
               }}
               className="rounded-xl bg-[#0d0b09] text-amber-400 px-3.5 py-1.5 text-xs"
@@ -182,7 +295,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
               <button
                 type="button"
                 onClick={() => {
-                  setUtrError("");
+                  setErrorMsg("");
                   setCheckoutOpen(false);
                 }}
                 className="text-xs text-[#9c8e7e]"
@@ -208,13 +321,13 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
             <div className="space-y-1.5">
               <p className="text-xs font-semibold text-[#cbbca9]">Payment Method</p>
               <div className="grid grid-cols-2 gap-2">
-                {(["Pay Later", "UPI QR"] as PaymentMethod[]).map((method) => (
+                {(["Razorpay", "Pay Later"] as PaymentMethod[]).map((method) => (
                   <button
                     key={method}
                     type="button"
                     onClick={() => {
                       setPaymentMethod(method);
-                      setUtrError("");
+                      setErrorMsg("");
                     }}
                     className={`rounded-xl py-2 text-xs font-semibold border ${
                       paymentMethod === method
@@ -228,27 +341,14 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
               </div>
             </div>
 
-            {paymentMethod === "UPI QR" && (
-              <div className="rounded-xl bg-[#110d0a] border border-amber-500/30 p-3 space-y-2 text-xs">
-                <p className="text-amber-300 font-semibold">UPI ID: {upiId}</p>
-                <p className="text-[#b8ab9c]">
-                  ₹{grandTotal} pay karke UTR / Ref ID daalein:
-                </p>
-                <input
-                  type="text"
-                  value={utr}
-                  onChange={(e) => {
-                    setUtr(e.target.value);
-                    if (utrError) setUtrError("");
-                  }}
-                  placeholder="UTR / Ref ID (required for UPI QR)"
-                  required
-                  className="w-full rounded-lg bg-[#18130f] border border-[#322921] px-2.5 py-1.5 text-xs text-white"
-                />
-                {utrError && (
-                  <p className="text-xs text-red-400 font-medium">{utrError}</p>
-                )}
+            {paymentMethod === "Razorpay" && (
+              <div className="rounded-xl bg-[#110d0a] border border-amber-500/30 p-3 text-xs text-[#cbbca9]">
+                Payment Razorpay checkout se verify hoga. Bina verified payment ke order confirm nahi hoga.
               </div>
+            )}
+
+            {errorMsg && (
+              <p className="text-xs text-red-400 font-medium">{errorMsg}</p>
             )}
 
             <div className="border-t border-[#2a231d] pt-2.5 space-y-1 text-xs">
@@ -270,15 +370,19 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
 
             <button
               type="button"
+              disabled={processing}
               onClick={handleConfirmOrder}
-              className="w-full rounded-xl bg-amber-500 text-[#0d0b09] font-bold py-2.5 text-xs sm:text-sm"
+              className="w-full rounded-xl bg-amber-500 text-[#0d0b09] font-bold py-2.5 text-xs sm:text-sm disabled:opacity-60"
             >
-              Place Order · ₹{grandTotal}
+              {processing
+                ? "Processing..."
+                : paymentMethod === "Razorpay"
+                ? `Pay & Order · ₹${grandTotal}`
+                : `Place Order · ₹${grandTotal}`}
             </button>
           </div>
         )}
       </div>
     </div>
   );
-              }
-                  
+}
