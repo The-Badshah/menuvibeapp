@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router";
-import type { Route } from "./+types/menu";
+import { useLoaderData, Link } from "react-router";
 import {
   Phone,
   WhatsappLogo,
@@ -52,6 +51,17 @@ type OrderRecord = {
   total: number;
   statusStep: number;
   itemsCount: number;
+};
+
+type LoaderData = {
+  slug: string;
+  storeName: string;
+  phone: string;
+  whatsapp: string;
+  upiId: string;
+  gstRate: number;
+  deliveryFee: number;
+  items: MenuProduct[];
 };
 
 const SAMPLE_ITEMS: MenuProduct[] = [
@@ -135,30 +145,24 @@ const ORDER_STEPS = [
   "Completed",
 ];
 
-export async function loader({ params, context }: Route.LoaderArgs) {
-  const slug = decodeURIComponent(params.slug || "chhoti-haveli");
+export async function loader({ params, context }: { params: { slug?: string }; context?: any }): Promise<LoaderData> {
+  const slug = decodeURIComponent(params?.slug || "menuvibe.pro");
 
-  let storeName =
-    slug.toLowerCase() === "chhoti-haveli" || slug.toLowerCase() === "menuvibe.pro"
-      ? "Chhoti Haveli"
-      : slug
-          .split(/[-.]/)
-          .filter(Boolean)
-          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-          .join(" ");
+  let storeName = slug
+    .split(/[-.]/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
 
-  let ownerName = "Vivek Shah";
-  let address = "Manak Vihar, Ashok Nagar, New Delhi";
-  let phone = "+919204296718";
-  let whatsapp = "919204296718";
-  let upiId = "9204296718@upi";
+  let phone = "+919876543210";
+  let whatsapp = "919876543210";
+  let upiId = "menuvibe@upi";
   let gstRate = 0.05;
   let deliveryFee = 29;
   let customItems: MenuProduct[] = [];
 
   try {
-    const cfContext = context as { cloudflare?: { env?: Record<string, any> } };
-    const env = cfContext?.cloudflare?.env || {};
+    const env = context?.cloudflare?.env || context?.env || {};
     const kv = env.MENU_KV || env.AEO_KV;
 
     if (kv && typeof kv.get === "function") {
@@ -175,8 +179,6 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       const menuData = (await kv.get(`menu:${slug}`, "json").catch(() => null)) as any;
       if (menuData && typeof menuData === "object") {
         if (menuData.storeName) storeName = String(menuData.storeName);
-        if (menuData.ownerName) ownerName = String(menuData.ownerName);
-        if (menuData.address) address = String(menuData.address);
         if (menuData.phone) phone = String(menuData.phone);
         if (menuData.whatsapp) whatsapp = String(menuData.whatsapp);
         if (menuData.upiId) upiId = String(menuData.upiId);
@@ -188,14 +190,12 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       }
     }
   } catch {
-    // Fallback to safe defaults
+    // Fallback to default store values
   }
 
   return {
     slug,
-    storeName: storeName || "Chhoti Haveli",
-    ownerName,
-    address,
+    storeName: storeName || "MenuVibe Kitchen",
     phone,
     whatsapp,
     upiId,
@@ -205,18 +205,9 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   };
 }
 
-export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
-  const {
-    slug,
-    storeName,
-    address,
-    phone,
-    whatsapp,
-    upiId,
-    gstRate,
-    deliveryFee,
-    items,
-  } = loaderData;
+export default function StoreMenuPage() {
+  const { slug, storeName, phone, whatsapp, upiId, gstRate, deliveryFee, items } =
+    useLoaderData() as LoaderData;
 
   const [tab, setTab] = useState<"home" | "offers" | "orders" | "favorites">("home");
   const [search, setSearch] = useState("");
@@ -415,7 +406,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                 </span>
               </div>
               <p className="text-xs text-[#b8ab9c] mt-1">
-                {address} · {slug}
+                Freshly prepared · Fast table &amp; takeaway service · {slug}
               </p>
             </div>
             <Link
@@ -576,4 +567,9 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                   className="rounded-xl bg-[#17120e] border border-[#2a231d] p-3.5 flex items-center justify-between cursor-pointer hover:border-amber-500/40"
                 >
                   <div>
-                    <p 
+                    <p className="text-sm font-medium text-white">Order #{ord.id}</p>
+                    <p className="text-xs text-[#9c8e7e]">
+                      {ord.itemsCount} items · {ord.mode} · {ord.paymentMethod}
+                    </p>
+                  </div>
+                 
