@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { useLoaderData, Link } from "react-router";
-import type { Route } from "./+types/menu";
 import {
   Phone,
   WhatsappLogo,
@@ -52,6 +51,17 @@ type OrderRecord = {
   total: number;
   statusStep: number;
   itemsCount: number;
+};
+
+type LoaderData = {
+  slug: string;
+  storeName: string;
+  phone: string;
+  whatsapp: string;
+  upiId: string;
+  gstRate: number;
+  deliveryFee: number;
+  items: MenuProduct[];
 };
 
 const SAMPLE_ITEMS: MenuProduct[] = [
@@ -135,10 +145,8 @@ const ORDER_STEPS = [
   "Completed",
 ];
 
-export async function loader({ params, context }: Route.LoaderArgs) {
-  const slug = decodeURIComponent(params.slug || "menuvibe");
-  const env = context.cloudflare.env as Record<string, any>;
-  const kv = env.MENU_KV || env.AEO_KV;
+export async function loader({ params, context }: { params: { slug?: string }; context?: any }): Promise<LoaderData> {
+  const slug = decodeURIComponent(params?.slug || "menuvibe.pro");
 
   let storeName = slug
     .split(/[-.]/)
@@ -153,27 +161,36 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   let deliveryFee = 29;
   let customItems: MenuProduct[] = [];
 
-  if (kv && typeof kv.get === "function") {
-    const sites = ((await kv.get("sites", "json")) as any[]) || [];
-    const matched = sites.find(
-      (s: any) =>
-        String(s.domain || "").toLowerCase() === slug.toLowerCase() ||
-        String(s.slug || "").toLowerCase() === slug.toLowerCase()
-    );
-    if (matched?.name) storeName = matched.name;
+  try {
+    const env = context?.cloudflare?.env || context?.env || {};
+    const kv = env.MENU_KV || env.AEO_KV;
 
-    const menuData = (await kv.get(`menu:${slug}`, "json")) as any;
-    if (menuData) {
-      if (menuData.storeName) storeName = menuData.storeName;
-      if (menuData.phone) phone = menuData.phone;
-      if (menuData.whatsapp) whatsapp = menuData.whatsapp;
-      if (menuData.upiId) upiId = menuData.upiId;
-      if (typeof menuData.gstRate === "number") gstRate = menuData.gstRate;
-      if (typeof menuData.deliveryFee === "number") deliveryFee = menuData.deliveryFee;
-      if (Array.isArray(menuData.items) && menuData.items.length > 0) {
-        customItems = menuData.items;
+    if (kv && typeof kv.get === "function") {
+      const sites = ((await kv.get("sites", "json").catch(() => null)) as any[]) || [];
+      if (Array.isArray(sites)) {
+        const matched = sites.find(
+          (s: any) =>
+            String(s?.domain || "").toLowerCase() === slug.toLowerCase() ||
+            String(s?.slug || "").toLowerCase() === slug.toLowerCase()
+        );
+        if (matched?.name) storeName = String(matched.name);
+      }
+
+      const menuData = (await kv.get(`menu:${slug}`, "json").catch(() => null)) as any;
+      if (menuData && typeof menuData === "object") {
+        if (menuData.storeName) storeName = String(menuData.storeName);
+        if (menuData.phone) phone = String(menuData.phone);
+        if (menuData.whatsapp) whatsapp = String(menuData.whatsapp);
+        if (menuData.upiId) upiId = String(menuData.upiId);
+        if (typeof menuData.gstRate === "number") gstRate = menuData.gstRate;
+        if (typeof menuData.deliveryFee === "number") deliveryFee = menuData.deliveryFee;
+        if (Array.isArray(menuData.items) && menuData.items.length > 0) {
+          customItems = menuData.items;
+        }
       }
     }
+  } catch {
+    // Fallback to default store values
   }
 
   return {
@@ -190,7 +207,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 
 export default function StoreMenuPage() {
   const { slug, storeName, phone, whatsapp, upiId, gstRate, deliveryFee, items } =
-    useLoaderData<typeof loader>();
+    useLoaderData() as LoaderData;
 
   const [tab, setTab] = useState<"home" | "offers" | "orders" | "favorites">("home");
   const [search, setSearch] = useState("");
@@ -555,16 +572,4 @@ export default function StoreMenuPage() {
                       {ord.itemsCount} items · {ord.mode} · {ord.paymentMethod}
                     </p>
                   </div>
-                  <span className="text-sm font-semibold text-amber-400">₹{ord.total}</span>
-                </div>
-              ))
-            )}
-          </div>
-        ) : (
-          <>
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#eadfd2]">
-                {tab === "favorites"
-                  ? "Saved Favorites"
-                  : tab === "offers"
-                  ? "Bestseller & Special Picks
+                 
