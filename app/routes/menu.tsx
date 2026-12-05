@@ -100,7 +100,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
     try {
       const sdkLoaded = await loadRazorpayScript();
       if (!sdkLoaded || !window.Razorpay) {
-        setErrorMsg("Razorpay checkout load nahi ho paya. Dobara koshish karein.");
+        setErrorMsg("Razorpay checkout load nahi ho paya.");
         setProcessing(false);
         return;
       }
@@ -115,9 +115,20 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
         }),
       });
 
-      const orderData = (await orderRes.json()) as any;
+      const rawText = await orderRes.text();
+      let orderData: any = {};
+      try {
+        orderData = JSON.parse(rawText);
+      } catch {
+        setErrorMsg(`Order API (${orderRes.status}): ${rawText.slice(0, 120)}`);
+        setProcessing(false);
+        return;
+      }
+
       if (!orderRes.ok || !orderData?.razorpayOrderId || !orderData?.keyId) {
-        setErrorMsg(orderData?.error || "Razorpay order create nahi ho paya.");
+        setErrorMsg(
+          orderData?.error || `Razorpay order create nahi ho paya (${orderRes.status}).`
+        );
         setProcessing(false);
         return;
       }
@@ -161,8 +172,8 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
             }
 
             completeOrder(`PAID via Razorpay (${response.razorpay_payment_id})`);
-          } catch {
-            setErrorMsg("Payment verify karte waqt network error aaya.");
+          } catch (err: any) {
+            setErrorMsg(err?.message || "Verify error aaya.");
           } finally {
             setProcessing(false);
           }
@@ -176,8 +187,10 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
       });
 
       rzp.open();
-    } catch {
-      setErrorMsg("Razorpay payment start karne mein error aaya.");
+    } catch (err: any) {
+      setErrorMsg(
+        err?.message ? `Error: ${err.message}` : "Razorpay start karne mein error aaya."
+      );
       setProcessing(false);
     }
   }
@@ -386,5 +399,4 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
       </div>
     </div>
   );
-  }
-      
+                }
