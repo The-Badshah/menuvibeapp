@@ -37,6 +37,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("Pay Later");
   const [tableOrAddress, setTableOrAddress] = useState("");
   const [utr, setUtr] = useState("");
+  const [utrError, setUtrError] = useState("");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [placedMsg, setPlacedMsg] = useState("");
 
@@ -45,10 +46,16 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
   const grandTotal = subtotal + appliedDelivery;
 
   function handleConfirmOrder() {
+    if (paymentMethod === "UPI QR" && !utr.trim()) {
+      setUtrError("UPI QR ke liye UTR / Ref ID daalna zaroori hai.");
+      return;
+    }
+
+    setUtrError("");
     const locText = tableOrAddress.trim() ? ` (${tableOrAddress.trim()})` : "";
     const payText =
       paymentMethod === "UPI QR"
-        ? `UPI QR${utr.trim() ? ` · UTR: ${utr.trim()}` : ""}`
+        ? `UPI QR · UTR: ${utr.trim()}`
         : "Pay Later";
 
     setPlacedMsg(
@@ -138,6 +145,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                   setCartCount((c) => c + 1);
                   setSubtotal((t) => t + item.price);
                   setPlacedMsg("");
+                  setUtrError("");
                 }}
                 className="rounded-xl bg-amber-500 text-[#0d0b09] font-bold text-xs px-3.5 py-2"
               >
@@ -154,7 +162,10 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
             </span>
             <button
               type="button"
-              onClick={() => setCheckoutOpen(true)}
+              onClick={() => {
+                setUtrError("");
+                setCheckoutOpen(true);
+              }}
               className="rounded-xl bg-[#0d0b09] text-amber-400 px-3.5 py-1.5 text-xs"
             >
               Checkout
@@ -170,7 +181,10 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
               </h2>
               <button
                 type="button"
-                onClick={() => setCheckoutOpen(false)}
+                onClick={() => {
+                  setUtrError("");
+                  setCheckoutOpen(false);
+                }}
                 className="text-xs text-[#9c8e7e]"
               >
                 Close
@@ -198,7 +212,10 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                   <button
                     key={method}
                     type="button"
-                    onClick={() => setPaymentMethod(method)}
+                    onClick={() => {
+                      setPaymentMethod(method);
+                      setUtrError("");
+                    }}
                     className={`rounded-xl py-2 text-xs font-semibold border ${
                       paymentMethod === method
                         ? "bg-emerald-500/20 text-emerald-300 border-emerald-500"
@@ -220,10 +237,17 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                 <input
                   type="text"
                   value={utr}
-                  onChange={(e) => setUtr(e.target.value)}
-                  placeholder="12-digit UTR / Ref ID"
+                  onChange={(e) => {
+                    setUtr(e.target.value);
+                    if (utrError) setUtrError("");
+                  }}
+                  placeholder="UTR / Ref ID (required for UPI QR)"
+                  required
                   className="w-full rounded-lg bg-[#18130f] border border-[#322921] px-2.5 py-1.5 text-xs text-white"
                 />
+                {utrError && (
+                  <p className="text-xs text-red-400 font-medium">{utrError}</p>
+                )}
               </div>
             )}
 
@@ -256,4 +280,5 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
       </div>
     </div>
   );
-}
+              }
+                  
