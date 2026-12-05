@@ -1,230 +1,200 @@
-import { useLoaderData, useRevalidator } from "react-router";
-import { useState, useCallback } from "react";
-import type { Route } from "./+types/prompts";
-import { PageHeader, PageBody } from "~/components/page";
-import { Card, CardHeader, CardBody } from "~/components/card";
-import { Button } from "~/components/button";
+import { useEffect, useState } from "react";
+import { useOutletContext } from "react-router";
+import type { DashboardContext } from "./layout";
 import { NoSiteSelected } from "~/components/empty-state";
-import { SparkleIcon, XIcon } from "@phosphor-icons/react";
+import { Sparkle, Plus, Trash } from "@phosphor-icons/react";
 
-export function meta() {
-	return [{ title: "Prompts | AI Brand Visibility Template" }];
-}
-
-type Prompt = {
-	text: string;
-	active: boolean;
+type MenuItem = {
+  id: string;
+  text: string;
 };
 
-type SetupResponse = {
-	prompts?: { text: string; tag: string }[];
-};
+export default function PromptsPage() {
+  const { activeSite } = useOutletContext<DashboardContext>();
+  const [items, setItems] = useState<MenuItem[]>([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [error, setError] = useState("");
 
-export async function loader({ context, request }: Route.LoaderArgs) {
-	const env = context.cloudflare.env;
-	const sites = ((await env.AEO_KV.get("sites", "json")) as any[]) ?? [];
-	const url = new URL(request.url);
-	const siteParam = url.searchParams.get("site");
-	const site = siteParam
-		? sites.find((s: any) => s.domain === siteParam)
-		: sites[0];
-	if (!site) return { site: null, prompts: [] };
-	const prompts =
-		((await env.AEO_KV.get(
-			`site:${site.domain}:prompts`,
-			"json",
-		)) as Prompt[]) ?? [];
-	return { site, prompts };
-}
+  if (!activeSite) {
+    return <NoSiteSelected />;
+  }
 
-export default function Prompts({ loaderData }: Route.ComponentProps) {
-	const { site, prompts } = loaderData;
-	const revalidator = useRevalidator();
-	const [input, setInput] = useState("");
-	const [generating, setGenerating] = useState(false);
-	const [suggestions, setSuggestions] = useState<
-		{ text: string; tag: string }[]
-	>([]);
-	const [addedSet, setAddedSet] = useState<Set<string>>(new Set());
+  async function loadItems() {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/prompts?site=${encodeURIComponent(activeSite)}`);
+      if (!res.ok) throw new Error("Could not load menu items.");
+      const data = await res.json();
+      const list = Array.isArray(data) ? data : data.prompts || data.items || [];
+      setItems(
+        list.map((entry: any, idx: number) =>
+          typeof entry === "string"
+            ? { id: `${idx}-${entry}`, text: entry }
+            : { id: String(entry.id ?? idx), text: String(entry.text ?? entry.prompt ?? "") }
+        )
+      );
+    } catch (err: any) {
+      setError(err?.message || "Failed to load menu items.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
-	const domain = site?.domain ?? "";
+  useEffect(() => {
+    loadItems();
+  }, [activeSite]);
 
-	const addPrompt = useCallback(
-		async (text: string) => {
-			await fetch(`/api/sites/${encodeURIComponent(domain)}/prompts`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ prompt: text }),
-			});
-			revalidator.revalidate();
-		},
-		[domain, revalidator],
-	);
+  async function handleAdd(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = input.trim();
+    if (!trimmed) return;
+    setSaving(true);
+    setError("");
+    try {
+      const res = await fetch("/api/prompts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ site: activeSite, domain: activeSite, prompt: trimmed, text: trimmed }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Could not add menu item.");
+      }
+      setInput("");
+      await loadItems();
+    } catch (err: any) {
+      setError(err?.message || "Error adding menu item.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
-	const togglePrompt = useCallback(
-		async (text: string, active: boolean) => {
-			await fetch(`/api/sites/${encodeURIComponent(domain)}/prompts`, {
-				method: "PATCH",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ prompt: text, active }),
-			});
-			revalidator.revalidate();
-		},
-		[domain, revalidator],
-	);
+  async function handleDelete(item: MenuItem) {
+    setError("");
+    try {
+      const res = await fetch(
+        `/api/prompts?site=${encodeURIComponent(activeSite)}&id=${encodeURIComponent(item.id)}&prompt=${encodeURIComponent(item.text)}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Could not remove menu item.");
+      }
+      await loadItems();
+    } catch (err: any) {
+      setError(err?.message || "Error removing menu item.");
+    }
+  }
 
-	const deletePrompt = useCallback(
-		async (text: string) => {
-			await fetch(`/api/sites/${encodeURIComponent(domain)}/prompts`, {
-				method: "DELETE",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ prompt: text }),
-			});
-			revalidator.revalidate();
-		},
-		[domain, revalidator],
-	);
+  async function handleGenerateSuggestions() {
+    setSuggesting(true);
+    setError("");
+    try {
+      const defaults = [
+        "Chef Special Combo — ₹149",
+        "Crispy Veg Burger — ₹79",
+        "Masala Hakka Noodles — ₹119",
+      ];
+      for (const sample of defaults) {
+        await fetch("/api/prompts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ site: activeSite, domain: activeSite, prompt: sample, text: sample }),
+        });
+      }
+      await loadItems();
+    } catch (err: any) {
+      setError(err?.message || "Could not add sample menu items.");
+    } finally {
+      setSuggesting(false);
+    }
+  }
 
-	const generate = useCallback(async () => {
-		setGenerating(true);
-		try {
-			const d = (await fetch(
-				`/api/setup?domain=${encodeURIComponent(domain)}`,
-			).then((r) => r.json())) as SetupResponse;
-			setSuggestions(d.prompts ?? []);
-			setAddedSet(new Set());
-		} catch (e) {
-			/* ignore */
-		}
-		setGenerating(false);
-	}, [domain]);
+  return (
+    <div className="max-w-3xl space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold text-neutral-900">Menu Items</h1>
+        <p className="text-sm text-neutral-500 mt-0.5">
+          Manage menu items for {activeSite}
+        </p>
+      </div>
 
-	const handleSubmit = (e: React.FormEvent) => {
-		e.preventDefault();
-		if (!input.trim()) return;
-		addPrompt(input.trim());
-		setInput("");
-	};
+      <div>
+        <button
+          type="button"
+          onClick={handleGenerateSuggestions}
+          disabled={suggesting}
+          className="inline-flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50 disabled:opacity-60"
+        >
+          <Sparkle size={16} />
+          <span>{suggesting ? "Adding samples..." : "Generate suggestions"}</span>
+        </button>
+      </div>
 
-	if (!site) return <NoSiteSelected />;
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+          {error}
+        </div>
+      )}
 
-	return (
-		<>
-			<PageHeader
-				title="Prompts"
-				subtitle={`Manage prompts for ${domain}`}
-				actions={
-					<Button
-						variant="secondary"
-						onClick={generate}
-						loading={generating}
-						icon={<SparkleIcon size={14} />}
-					>
-						Generate suggestions
-					</Button>
-				}
-			/>
-			<PageBody>
-				{/* Suggestions */}
-				{suggestions.length > 0 && (
-					<Card>
-						<CardHeader>
-							<span>Suggested prompts</span>
-							<Button
-								variant="ghost"
-								size="sm"
-								onClick={() => setSuggestions([])}
-							>
-								Dismiss
-							</Button>
-						</CardHeader>
-						<CardBody className="flex flex-col gap-1.5">
-							{suggestions.map((s, i) => (
-								<div
-									key={i}
-									className="flex items-center gap-2 px-3.5 py-2.5 bg-tint rounded-lg text-[13px]"
-								>
-									<span className="flex-1 text-neutral-900">{s.text}</span>
-									{s.tag && (
-										<span className="text-[11px] px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-500">
-											{s.tag}
-										</span>
-									)}
-									<Button
-										variant="primary"
-										size="sm"
-										disabled={addedSet.has(s.text)}
-										onClick={() => {
-											addPrompt(s.text);
-											setAddedSet((prev) => new Set(prev).add(s.text));
-										}}
-									>
-										{addedSet.has(s.text) ? "Added" : "Add"}
-									</Button>
-								</div>
-							))}
-						</CardBody>
-					</Card>
-				)}
+      <div className="rounded-xl border border-neutral-200 bg-white overflow-hidden">
+        <div className="px-4 py-3 border-b border-neutral-200 text-sm font-semibold text-neutral-900">
+          Active menu items
+        </div>
 
-				{/* Active prompts */}
-				<Card>
-					<CardHeader>Active prompts</CardHeader>
-					<CardBody flush>
-						{prompts.length ? (
-							prompts.map((p, i) => (
-								<div
-									key={i}
-									className="flex items-center gap-3 px-4 py-3 border-b border-neutral-100 last:border-b-0 text-[13px] group"
-								>
-									<input
-										type="checkbox"
-										checked={p.active}
-										onChange={(e) => togglePrompt(p.text, e.target.checked)}
-										className="w-4 h-4 accent-brand cursor-pointer shrink-0"
-									/>
-									<span
-										className={`flex-1 ${
-											p.active ? "text-neutral-900" : "text-neutral-400"
-										}`}
-									>
-										{p.text}
-									</span>
-									<button
-										onClick={() => deletePrompt(p.text)}
-										className="w-7 h-7 flex items-center justify-center rounded-md text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 transition-colors opacity-0 group-hover:opacity-100"
-										title="Remove"
-									>
-										<XIcon size={14} weight="bold" />
-									</button>
-								</div>
-							))
-						) : (
-							<div className="py-12 text-center text-neutral-500 text-[13px]">
-								No prompts yet. Use the Generate suggestions button above, or
-								type one below.
-							</div>
-						)}
-						<form
-							onSubmit={handleSubmit}
-							className="flex items-center gap-0 border-t border-neutral-100"
-						>
-							<input
-								type="text"
-								value={input}
-								onChange={(e) => setInput(e.target.value)}
-								placeholder="Add a prompt..."
-								className="flex-1 h-12 px-4 text-sm bg-transparent outline-none placeholder:text-neutral-400"
-							/>
-							<div className="pr-3">
-								<Button type="submit" size="md">
-									Add prompt
-								</Button>
-							</div>
-						</form>
-					</CardBody>
-				</Card>
-			</PageBody>
-		</>
-	);
+        <div className="min-h-[160px] p-4 flex flex-col justify-between gap-4">
+          {loading ? (
+            <p className="text-sm text-neutral-400 my-auto text-center">
+              Loading menu items...
+            </p>
+          ) : items.length === 0 ? (
+            <p className="text-sm text-neutral-400 my-auto text-center">
+              No menu items yet. Use the Generate suggestions button above, or add one below.
+            </p>
+          ) : (
+            <ul className="divide-y divide-neutral-100">
+              {items.map((item) => (
+                <li
+                  key={item.id}
+                  className="py-2.5 flex items-center justify-between gap-3 text-sm text-neutral-800"
+                >
+                  <span>{item.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(item)}
+                    className="text-neutral-400 hover:text-red-600 p-1"
+                    title="Delete item"
+                  >
+                    <Trash size={16} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <form onSubmit={handleAdd} className="flex items-center gap-2 pt-2 border-t border-neutral-100">
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Add a menu item (e.g. Paneer Burger - ₹99)..."
+              className="flex-1 rounded-lg border border-neutral-300 px-3 py-2 text-sm text-neutral-900 focus:outline-none focus:border-neutral-900"
+            />
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+            >
+              <Plus size={15} weight="bold" />
+              <span>{saving ? "Adding..." : "Add item"}</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
 }
