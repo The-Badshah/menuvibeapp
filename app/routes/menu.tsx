@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import type { Route } from "./+types/menu";
 
 const ITEMS = [
@@ -35,19 +34,11 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
   return (
     <div className="min-h-screen bg-[#0d0b09] text-[#f5efe6] p-4 pb-24">
       <div className="max-w-2xl mx-auto space-y-4">
-        <div className="flex items-start justify-between gap-2 border-b border-[#2a231d] pb-4">
-          <div>
-            <h1 className="text-xl font-bold text-white">{storeName}</h1>
-            <p className="text-xs text-[#b8ab9c] mt-1">
-              {address} · {slug}
-            </p>
-          </div>
-          <Link
-            to="/"
-            className="text-xs text-amber-400 border border-[#322921] rounded-lg px-2.5 py-1"
-          >
-            Admin
-          </Link>
+        <div className="border-b border-[#2a231d] pb-4">
+          <h1 className="text-xl font-bold text-white">{storeName}</h1>
+          <p className="text-xs text-[#b8ab9c] mt-1">
+            {address} · {slug}
+          </p>
         </div>
 
         <div className="flex items-center justify-between gap-2">
