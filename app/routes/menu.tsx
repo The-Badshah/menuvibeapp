@@ -148,7 +148,6 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
         }) => {
           try {
             const verifyRes = await fetch("/razorpay-verify", {
-              , {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({intent: "verify-payment",
