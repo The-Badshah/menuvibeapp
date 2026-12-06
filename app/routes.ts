@@ -13,6 +13,6 @@ export default [
   ]),
   route("setup", "routes/setup.tsx"),
   route("menu/:slug", "routes/menu.tsx"),
-  route("api/razorpay/order", "routes/api.razorpay.order.ts"),
-  route("api/razorpay/verify", "routes/api.razorpay.verify.ts"),
+  route("razorpay-order", "routes/api.razorpay.order.ts"),
+  route("razorpay-verify", "routes/api.razorpay.verify.ts"),
 ] satisfies RouteConfig;
