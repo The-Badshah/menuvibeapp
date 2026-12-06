@@ -1,19 +1,27 @@
-import type { Route } from "./+types/api.razorpay.order";
+export async function loader() {
+  return new Response(JSON.stringify({ error: "Method not allowed" }), {
+    status: 405,
+    headers: { "Content-Type": "application/json" },
+  });
+}
 
-export async function action({ request, context }: Route.ActionArgs) {
+export async function action({ request, context }: any) {
   if (request.method !== "POST") {
-    return Response.json({ error: "Method not allowed" }, { status: 405 });
+    return new Response(JSON.stringify({ error: "Method not allowed" }), {
+      status: 405,
+      headers: { "Content-Type": "application/json" },
+    });
   }
 
-  const cfContext = context as { cloudflare?: { env?: Record<string, any> } };
+  const cfContext = context as { cloudflare?: { env?: Record<string, string | undefined> } };
   const env = cfContext?.cloudflare?.env || {};
-  const keyId = env.RAZORPAY_KEY_ID;
-  const keySecret = env.RAZORPAY_KEY_SECRET;
+  const keyId = (env.RAZORPAY_KEY_ID || "").trim();
+  const keySecret = (env.RAZORPAY_KEY_SECRET || "").trim();
 
   if (!keyId || !keySecret) {
-    return Response.json(
-      { error: "Razorpay keys are not configured on server." },
-      { status: 500 }
+    return new Response(
+      JSON.stringify({ error: "Razorpay keys are not configured on server." }),
+      { status: 500, headers: { "Content-Type": "application/json" } }
     );
   }
 
@@ -28,7 +36,10 @@ export async function action({ request, context }: Route.ActionArgs) {
 
     const rupees = Number(body.amountInRupees || 0);
     if (!Number.isFinite(rupees) || rupees < 1) {
-      return Response.json({ error: "Invalid order amount." }, { status: 400 });
+      return new Response(JSON.stringify({ error: "Invalid order amount." }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
     }
 
     const amountPaise = Math.round(rupees * 100);
@@ -55,22 +66,27 @@ export async function action({ request, context }: Route.ActionArgs) {
 
     const data = (await rzpRes.json()) as any;
     if (!rzpRes.ok || !data?.id) {
-      return Response.json(
-        { error: data?.error?.description || "Failed to create Razorpay order." },
-        { status: 502 }
+      return new Response(
+        JSON.stringify({
+          error: data?.error?.description || "Failed to create Razorpay order.",
+        }),
+        { status: 502, headers: { "Content-Type": "application/json" } }
       );
     }
 
-    return Response.json({
-      keyId,
-      razorpayOrderId: data.id,
-      amount: data.amount,
-      currency: data.currency,
-    });
+    return new Response(
+      JSON.stringify({
+        keyId,
+        razorpayOrderId: data.id,
+        amount: data.amount,
+        currency: data.currency,
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
   } catch (err: any) {
-    return Response.json(
-      { error: err?.message || "Order creation error." },
-      { status: 500 }
+    return new Response(
+      JSON.stringify({ error: err?.message || "Order creation error." }),
+      { status: 500, headers: { "Content-Type": "application/json" } }
     );
   }
 }
