@@ -105,7 +105,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
         return;
       }
 
-      const orderRes = await fetch("/api/razorpay/order", {
+      const orderRes = await fetch("/razorpay-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -146,7 +146,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
           razorpay_signature: string;
         }) => {
           try {
-            const verifyRes = await fetch("/api/razorpay/verify", {
+            const verifyRes = await fetch("/razorpay-verify", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
