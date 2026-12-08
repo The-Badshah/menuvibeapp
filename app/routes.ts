@@ -15,4 +15,5 @@ export default [
   route("menu/:slug", "routes/menu.tsx"),
   route("razorpay-order", "routes/api.razorpay.order.ts"),
   route("razorpay-verify", "routes/api.razorpay.verify.ts"),
+  route("api/prompts", "routes/api.prompts.ts"),
 ] satisfies RouteConfig;
