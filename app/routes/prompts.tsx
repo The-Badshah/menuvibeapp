@@ -2,11 +2,10 @@ import { useEffect, useState } from "react";
 import {
   isRouteErrorResponse,
   useFetcher,
-  useLoaderData,
   useOutletContext,
   useRouteError,
 } from "react-router";
-import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
+import type { ActionFunctionArgs } from "react-router";
 import type { DashboardContext } from "./layout";
 import { NoSiteSelected } from "~/components/empty-state";
 import { Sparkle, Plus, Trash } from "@phosphor-icons/react";
@@ -87,19 +86,6 @@ async function writeItems(
   const key = `prompts:${site}`;
   if (kv) {
     await kv.put(key, JSON.stringify(items));
-  }
-}
-
-export async function loader({ request, context }: LoaderFunctionArgs) {
-  let site = "menuvibe.pro";
-  try {
-    const url = new URL(request.url);
-    site = normalizeSite(url);
-    const items = await readItems(site, context);
-    return { ok: true, site, items, prompts: items };
-  } catch {
-    const fallback = memoryStore.get(site) ?? [];
-    return { ok: true, site, items: fallback, prompts: fallback };
   }
 }
 
@@ -214,41 +200,38 @@ export function ErrorBoundary() {
 
 export default function PromptsPage() {
   const outlet = useOutletContext<DashboardContext | null>();
-  const loaderData = useLoaderData<typeof loader>();
   const fetcher = useFetcher<typeof action>();
 
   const [input, setInput] = useState("");
+  const [items, setItems] = useState<MenuItem[]>([]);
   const [error, setError] = useState("");
 
-  const activeSite = outlet?.activeSite || loaderData?.site || "menuvibe.pro";
+  const activeSite = outlet?.activeSite || "menuvibe.pro";
 
   if (!activeSite) {
     return <NoSiteSelected />;
   }
 
-  const rawList =
-    fetcher.data && Array.isArray(fetcher.data.items)
-      ? fetcher.data.items
-      : Array.isArray(loaderData?.items)
-        ? loaderData.items
-        : [];
-
-  const items: MenuItem[] = rawList.map((entry: any, idx: number) =>
-    typeof entry === "string"
-      ? { id: `${idx}-${entry}`, text: entry }
-      : {
-          id: String(entry.id ?? idx),
-          text: String(entry.text ?? entry.prompt ?? ""),
-        }
-  );
-
   const busy = fetcher.state !== "idle";
 
   useEffect(() => {
-    if (fetcher.data && fetcher.data.ok === false && fetcher.data.error) {
+    if (!fetcher.data) return;
+    if (fetcher.data.ok === false && fetcher.data.error) {
       setError(String(fetcher.data.error));
-    } else if (fetcher.data && fetcher.data.ok === true) {
+      return;
+    }
+    if (Array.isArray(fetcher.data.items)) {
       setError("");
+      setItems(
+        fetcher.data.items.map((entry: any, idx: number) =>
+          typeof entry === "string"
+            ? { id: `${idx}-${entry}`, text: entry }
+            : {
+                id: String(entry.id ?? idx),
+                text: String(entry.text ?? entry.prompt ?? ""),
+              }
+        )
+      );
     }
   }, [fetcher.data]);
 
