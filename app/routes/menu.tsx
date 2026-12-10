@@ -365,14 +365,12 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
         }
       `}</style>
 
-      {/* Ambient Champagne Glow */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed -top-28 left-1/2 -translate-x-1/2 w-[520px] h-[260px] rounded-full bg-[#D4A44C]/15 blur-3xl mv-ambient-orb"
       />
 
       <div className="max-w-2xl mx-auto space-y-5 relative z-10">
-        {/* Luxury Store Header */}
         <header className="mv-rise rounded-3xl bg-gradient-to-b from-[#1A1510]/95 to-[#100D0A]/95 border border-[#E5C07B]/20 p-5 shadow-2xl backdrop-blur-md">
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5C07B]/30 bg-[#E5C07B]/10 px-3 py-1 text-[10px] font-semibold tracking-[0.18em] uppercase text-[#E5C07B]">
@@ -413,7 +411,6 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
           </div>
         </header>
 
-        {/* Order Mode Selector */}
         <section className="mv-rise space-y-2" style={{ animationDelay: "60ms" }}>
           <div className="flex items-center justify-between px-1">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#A89882]">
@@ -447,7 +444,6 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
           </div>
         </section>
 
-        {/* Category Filter Pills */}
         <section
           className="mv-rise flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"
           style={{ animationDelay: "100ms" }}
@@ -471,7 +467,6 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
           })}
         </section>
 
-        {/* Order Confirmation Banner */}
         {placedMsg && (
           <div className="mv-rise rounded-2xl bg-gradient-to-r from-emerald-950/80 via-emerald-900/50 to-emerald-950/80 border border-emerald-400/40 p-4 text-xs text-emerald-200 shadow-lg">
             <div className="font-semibold uppercase tracking-wider text-[10px] text-emerald-300 mb-1">
@@ -481,7 +476,6 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
           </div>
         )}
 
-        {/* Menu Items List */}
         <section className="space-y-3">
           {visibleItems.length === 0 ? (
             <div className="mv-card rounded-2xl p-8 text-center text-xs text-[#A89882]">
@@ -540,7 +534,6 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
           )}
         </section>
 
-        {/* Floating Luxury Checkout Bar */}
         {cartCount > 0 && !checkoutOpen && (
           <div className="mv-rise fixed bottom-4 inset-x-4 max-w-2xl mx-auto z-30 rounded-2xl bg-[#16120E]/95 backdrop-blur-xl border border-[#E5C07B]/45 px-4 py-3.5 flex items-center justify-between gap-3 shadow-[0_18px_45px_rgba(0,0,0,0.85)]">
             <div className="min-w-0">
@@ -548,4 +541,14 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                 Selected Tray · {orderMode}
               </p>
               <p className="text-xs sm:text-sm font-bold text-[#FBF7EE] truncate">
-                {cartCount} item(s) · 
+                {cartCount} item(s) · ₹{grandTotal}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMsg("");
+                setCheckoutOpen(true);
+              }}
+              className="shrink-0 mv-gold-btn
