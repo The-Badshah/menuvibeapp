@@ -55,93 +55,98 @@ export async function loader({ request }: LoaderFunctionArgs) {
 }
 
 export async function action({ request }: ActionFunctionArgs) {
-  const url = new URL(request.url);
+  try {
+    const url = new URL(request.url);
 
-  if (request.method === "POST") {
-    let body: Record<string, unknown> = {};
-    try {
-      body = (await request.json()) as Record<string, unknown>;
-    } catch {
+    if (request.method === "POST") {
+      const rawBody = await request.text();
+      let body: Record<string, unknown> = {};
+      if (rawBody) {
+        body = JSON.parse(rawBody) as Record<string, unknown>;
+      }
+
+      const site = normalizeSite(url, body);
+      const rawText =
+        typeof body.text === "string" && body.text.trim()
+          ? body.text.trim()
+          : typeof body.prompt === "string" && body.prompt.trim()
+            ? body.prompt.trim()
+            : typeof body.name === "string" && body.name.trim()
+              ? body.name.trim()
+              : "";
+
+      if (!rawText) {
+        return jsonResponse(
+          { ok: false, error: "Please enter a menu item name." },
+          400
+        );
+      }
+
+      const entry: PromptEntry = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        site,
+        text: rawText,
+        prompt: rawText,
+        createdAt: new Date().toISOString(),
+      };
+
+      const list = getSiteList(site);
+      list.unshift(entry);
+
       return jsonResponse(
-        { ok: false, error: "Invalid request payload." },
-        400
+        {
+          ok: true,
+          site,
+          item: entry,
+          prompt: entry,
+          prompts: list,
+          items: list,
+        },
+        201
       );
     }
 
-    const site = normalizeSite(url, body);
-    const rawText =
-      typeof body.text === "string" && body.text.trim()
-        ? body.text.trim()
-        : typeof body.prompt === "string" && body.prompt.trim()
-          ? body.prompt.trim()
-          : typeof body.name === "string" && body.name.trim()
-            ? body.name.trim()
-            : "";
+    if (request.method === "DELETE") {
+      let body: Record<string, unknown> = {};
+      const rawBody = await request.text();
+      if (rawBody) {
+        try {
+          body = JSON.parse(rawBody) as Record<string, unknown>;
+        } catch {
+          body = {};
+        }
+      }
 
-    if (!rawText) {
-      return jsonResponse(
-        { ok: false, error: "Please enter a menu item name." },
-        400
-      );
-    }
+      const site = normalizeSite(url, body);
+      const id =
+        url.searchParams.get("id")?.trim() ||
+        (typeof body.id === "string" ? body.id.trim() : "");
+      const promptText =
+        url.searchParams.get("prompt")?.trim() ||
+        (typeof body.prompt === "string" ? body.prompt.trim() : "");
 
-    const entry: PromptEntry = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      site,
-      text: rawText,
-      prompt: rawText,
-      createdAt: new Date().toISOString(),
-    };
+      const list = getSiteList(site);
+      const nextList = list.filter((item) => {
+        if (id && item.id === id) return false;
+        if (!id && promptText && item.text === promptText) return false;
+        return true;
+      });
 
-    const list = getSiteList(site);
-    list.unshift(entry);
+      storeBySite.set(site, nextList);
 
-    return jsonResponse(
-      {
+      return jsonResponse({
         ok: true,
         site,
-        item: entry,
-        prompt: entry,
-        prompts: list,
-        items: list,
-      },
-      201
-    );
-  }
-
-  if (request.method === "DELETE") {
-    let body: Record<string, unknown> = {};
-    try {
-      body = (await request.json()) as Record<string, unknown>;
-    } catch {
-      body = {};
+        deletedId: id,
+        prompts: nextList,
+        items: nextList,
+      });
     }
 
-    const site = normalizeSite(url, body);
-    const id =
-      url.searchParams.get("id")?.trim() ||
-      (typeof body.id === "string" ? body.id.trim() : "");
-    const promptText =
-      url.searchParams.get("prompt")?.trim() ||
-      (typeof body.prompt === "string" ? body.prompt.trim() : "");
-
-    const list = getSiteList(site);
-    const nextList = list.filter((item) => {
-      if (id && item.id === id) return false;
-      if (!id && promptText && item.text === promptText) return false;
-      return true;
-    });
-
-    storeBySite.set(site, nextList);
-
-    return jsonResponse({
-      ok: true,
-      site,
-      deletedId: id,
-      prompts: nextList,
-      items: nextList,
-    });
+    return jsonResponse({ ok: false, error: "Method not allowed." }, 405);
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : String(err || "Unknown server error");
+    return jsonResponse({ ok: false, error: `API error: ${message}` }, 500);
   }
-
-  return jsonResponse({ ok: false, error: "Method not allowed." }, 405);
 }
