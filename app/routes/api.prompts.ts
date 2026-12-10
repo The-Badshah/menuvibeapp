@@ -10,6 +10,15 @@ export interface PromptEntry {
 
 const storeBySite = new Map<string, PromptEntry[]>();
 
+function jsonResponse(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+    },
+  });
+}
+
 function normalizeSite(url: URL, body?: Record<string, unknown>): string {
   const qSite = url.searchParams.get("site")?.trim();
   if (qSite) return qSite;
@@ -37,7 +46,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const site = normalizeSite(url);
   const list = getSiteList(site);
 
-  return Response.json({
+  return jsonResponse({
     ok: true,
     site,
     prompts: list,
@@ -53,9 +62,9 @@ export async function action({ request }: ActionFunctionArgs) {
     try {
       body = (await request.json()) as Record<string, unknown>;
     } catch {
-      return Response.json(
+      return jsonResponse(
         { ok: false, error: "Invalid request payload." },
-        { status: 400 }
+        400
       );
     }
 
@@ -70,9 +79,9 @@ export async function action({ request }: ActionFunctionArgs) {
             : "";
 
     if (!rawText) {
-      return Response.json(
+      return jsonResponse(
         { ok: false, error: "Please enter a menu item name." },
-        { status: 400 }
+        400
       );
     }
 
@@ -87,7 +96,7 @@ export async function action({ request }: ActionFunctionArgs) {
     const list = getSiteList(site);
     list.unshift(entry);
 
-    return Response.json(
+    return jsonResponse(
       {
         ok: true,
         site,
@@ -96,7 +105,7 @@ export async function action({ request }: ActionFunctionArgs) {
         prompts: list,
         items: list,
       },
-      { status: 201 }
+      201
     );
   }
 
@@ -125,7 +134,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
     storeBySite.set(site, nextList);
 
-    return Response.json({
+    return jsonResponse({
       ok: true,
       site,
       deletedId: id,
@@ -134,8 +143,5 @@ export async function action({ request }: ActionFunctionArgs) {
     });
   }
 
-  return Response.json(
-    { ok: false, error: "Method not allowed." },
-    { status: 405 }
-  );
+  return jsonResponse({ ok: false, error: "Method not allowed." }, 405);
 }
