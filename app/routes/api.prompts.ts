@@ -150,3 +150,14 @@ export async function action({ request }: ActionFunctionArgs) {
     return jsonResponse({ ok: false, error: `API error: ${message}` }, 500);
   }
 }
+
+export default async function ApiPromptsRoute({
+  request,
+  params,
+  context,
+}: LoaderFunctionArgs | ActionFunctionArgs) {
+  if (request.method === "GET" || request.method === "HEAD") {
+    return loader({ request, params, context } as LoaderFunctionArgs);
+  }
+  return action({ request, params, context } as ActionFunctionArgs);
+}
