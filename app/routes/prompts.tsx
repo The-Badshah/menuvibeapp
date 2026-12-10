@@ -1,270 +1,124 @@
 import { useEffect, useState } from "react";
-import {
-  isRouteErrorResponse,
-  useFetcher,
-  useOutletContext,
-  useRouteError,
-} from "react-router";
-import type { ActionFunctionArgs } from "react-router";
+import { useOutletContext } from "react-router";
 import type { DashboardContext } from "./layout";
 import { NoSiteSelected } from "~/components/empty-state";
 import { Sparkle, Plus, Trash } from "@phosphor-icons/react";
-
-export interface PromptEntry {
-  id: string;
-  site: string;
-  text: string;
-  prompt: string;
-  createdAt: string;
-}
 
 type MenuItem = {
   id: string;
   text: string;
 };
 
-const memoryStore = new Map<string, PromptEntry[]>();
+const memoryBySite = new Map<string, MenuItem[]>();
 
-function normalizeSite(url: URL, body?: Record<string, unknown>): string {
-  const qSite = url.searchParams.get("site")?.trim();
-  if (qSite) return qSite;
-
-  const bSite =
-    typeof body?.site === "string" && body.site.trim()
-      ? body.site.trim()
-      : typeof body?.domain === "string" && body.domain.trim()
-        ? body.domain.trim()
-        : "";
-  if (bSite) return bSite;
-
-  return "menuvibe.pro";
+function storageKey(site: string) {
+  return `menuvibe_items_${site}`;
 }
 
-function getKv(context: unknown): KVNamespace | null {
-  try {
-    const env = (context as { cloudflare?: { env?: Record<string, unknown> } })
-      ?.cloudflare?.env;
-    const kv = (env?.AE0_KV || env?.MENU_KV) as KVNamespace | undefined;
-    if (kv && typeof kv.get === "function" && typeof kv.put === "function") {
-      return kv;
-    }
-  } catch {
-    // ignore
-  }
-  return null;
-}
-
-async function readItems(
-  site: string,
-  context: unknown
-): Promise<PromptEntry[]> {
-  const kv = getKv(context);
-  const key = `prompts:${site}`;
-  if (kv) {
+function readLocalItems(site: string): MenuItem[] {
+  if (typeof window !== "undefined") {
     try {
-      const rawText = await kv.get(key, "text");
-      if (rawText) {
-        const parsed = JSON.parse(rawText);
+      const raw = window.localStorage.getItem(storageKey(site));
+      if (raw) {
+        const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          return parsed as PromptEntry[];
+          return parsed
+            .map((entry: any, idx: number) =>
+              typeof entry === "string"
+                ? { id: `${idx}-${entry}`, text: entry }
+                : {
+                    id: String(entry?.id ?? `${idx}-${Date.now()}`),
+                    text: String(entry?.text ?? entry?.prompt ?? ""),
+                  }
+            )
+            .filter((item) => item.text.trim().length > 0);
         }
       }
     } catch {
-      // fallback
+      // ignore storage errors
     }
   }
-  return memoryStore.get(site) ?? [];
+  return memoryBySite.get(site) ?? [];
 }
 
-async function writeItems(
-  site: string,
-  items: PromptEntry[],
-  context: unknown
-): Promise<void> {
-  memoryStore.set(site, items);
-  const kv = getKv(context);
-  const key = `prompts:${site}`;
-  if (kv) {
-    await kv.put(key, JSON.stringify(items));
+function writeLocalItems(site: string, next: MenuItem[]) {
+  memoryBySite.set(site, next);
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(storageKey(site), JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
   }
-}
-
-export async function action({ request, context }: ActionFunctionArgs) {
-  let site = "menuvibe.pro";
-  try {
-    const url = new URL(request.url);
-    const contentType = request.headers.get("content-type") || "";
-    let body: Record<string, unknown> = {};
-
-    if (contentType.includes("application/json")) {
-      const rawText = await request.text();
-      if (rawText) {
-        body = JSON.parse(rawText) as Record<string, unknown>;
-      }
-    } else {
-      const formData = await request.formData();
-      formData.forEach((value, key) => {
-        if (typeof value === "string") body[key] = value;
-      });
-    }
-
-    site = normalizeSite(url, body);
-    const intent = typeof body.intent === "string" ? body.intent.trim() : "";
-    const current = await readItems(site, context);
-
-    if (intent === "delete") {
-      const id = typeof body.id === "string" ? body.id.trim() : "";
-      const promptText =
-        typeof body.prompt === "string" ? body.prompt.trim() : "";
-      const next = current.filter((item) => {
-        if (id && item.id === id) return false;
-        if (!id && promptText && item.text === promptText) return false;
-        return true;
-      });
-      await writeItems(site, next, context);
-      return { ok: true, site, items: next, prompts: next };
-    }
-
-    if (intent === "seed") {
-      const defaults = [
-        "Chef Special Combo — ₹149",
-        "Crispy Veg Burger — ₹79",
-        "Masala Hakka Noodles — ₹119",
-      ];
-      const existingTexts = new Set(current.map((i) => i.text));
-      const added: PromptEntry[] = defaults
-        .filter((d) => !existingTexts.has(d))
-        .map((sample, idx) => ({
-          id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
-          site,
-          text: sample,
-          prompt: sample,
-          createdAt: new Date().toISOString(),
-        }));
-      const next = [...added, ...current];
-      await writeItems(site, next, context);
-      return { ok: true, site, items: next, prompts: next };
-    }
-
-    const nameText =
-      typeof body.text === "string" && body.text.trim()
-        ? body.text.trim()
-        : typeof body.prompt === "string" && body.prompt.trim()
-          ? body.prompt.trim()
-          : "";
-
-    if (!nameText) {
-      return {
-        ok: false,
-        error: "Please enter a menu item name.",
-        items: current,
-      };
-    }
-
-    const entry: PromptEntry = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      site,
-      text: nameText,
-      prompt: nameText,
-      createdAt: new Date().toISOString(),
-    };
-
-    const next = [entry, ...current];
-    await writeItems(site, next, context);
-    return { ok: true, site, item: entry, items: next, prompts: next };
-  } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : String(err || "Unknown error");
-    return { ok: false, error: `Save failed: ${msg}` };
-  }
-}
-
-export function ErrorBoundary() {
-  const error = useRouteError();
-  let details = "Unknown route error";
-  if (isRouteErrorResponse(error)) {
-    details = `HTTP ${error.status}: ${error.statusText || JSON.stringify(error.data)}`;
-  } else if (error instanceof Error) {
-    details = `${error.name}: ${error.message}`;
-  } else if (typeof error === "string") {
-    details = error;
-  }
-
-  return (
-    <div className="max-w-3xl p-4 rounded-xl border border-red-200 bg-red-50 text-red-800 space-y-1">
-      <div className="font-semibold text-sm">Menu Items Error</div>
-      <div className="text-xs font-mono break-all">{details}</div>
-    </div>
-  );
 }
 
 export default function PromptsPage() {
   const outlet = useOutletContext<DashboardContext | null>();
-  const fetcher = useFetcher<typeof action>();
-
-  const [input, setInput] = useState("");
-  const [items, setItems] = useState<MenuItem[]>([]);
-  const [error, setError] = useState("");
-
   const activeSite = outlet?.activeSite || "menuvibe.pro";
+
+  const [items, setItems] = useState<MenuItem[]>([]);
+  const [input, setInput] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   if (!activeSite) {
     return <NoSiteSelected />;
   }
 
-  const busy = fetcher.state !== "idle";
-
   useEffect(() => {
-    if (!fetcher.data) return;
-    if (fetcher.data.ok === false && fetcher.data.error) {
-      setError(String(fetcher.data.error));
-      return;
-    }
-    if (Array.isArray(fetcher.data.items)) {
-      setError("");
-      setItems(
-        fetcher.data.items.map((entry: any, idx: number) =>
-          typeof entry === "string"
-            ? { id: `${idx}-${entry}`, text: entry }
-            : {
-                id: String(entry.id ?? idx),
-                text: String(entry.text ?? entry.prompt ?? ""),
-              }
-        )
-      );
-    }
-  }, [fetcher.data]);
+    setItems(readLocalItems(activeSite));
+    setError("");
+  }, [activeSite]);
 
   function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = input.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      setError("Please enter a menu item name.");
+      return;
+    }
+    setSaving(true);
     setError("");
-    setInput("");
-    const fd = new FormData();
-    fd.set("intent", "add");
-    fd.set("site", activeSite);
-    fd.set("text", trimmed);
-    fd.set("prompt", trimmed);
-    fetcher.submit(fd, { method: "post" });
+    try {
+      const entry: MenuItem = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        text: trimmed,
+      };
+      const next = [entry, ...items];
+      setItems(next);
+      writeLocalItems(activeSite, next);
+      setInput("");
+    } catch (err: any) {
+      setError(err?.message || "Could not add menu item.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   function handleDelete(item: MenuItem) {
     setError("");
-    const fd = new FormData();
-    fd.set("intent", "delete");
-    fd.set("site", activeSite);
-    fd.set("id", item.id);
-    fd.set("prompt", item.text);
-    fetcher.submit(fd, { method: "post" });
+    const next = items.filter((i) => i.id !== item.id);
+    setItems(next);
+    writeLocalItems(activeSite, next);
   }
 
   function handleGenerateSuggestions() {
     setError("");
-    const fd = new FormData();
-    fd.set("intent", "seed");
-    fd.set("site", activeSite);
-    fetcher.submit(fd, { method: "post" });
+    const defaults = [
+      "Chef Special Combo — ₹149",
+      "Crispy Veg Burger — ₹79",
+      "Masala Hakka Noodles — ₹119",
+    ];
+    const existing = new Set(items.map((i) => i.text));
+    const added: MenuItem[] = defaults
+      .filter((d) => !existing.has(d))
+      .map((sample, idx) => ({
+        id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+        text: sample,
+      }));
+    const next = [...added, ...items];
+    setItems(next);
+    writeLocalItems(activeSite, next);
   }
 
   return (
@@ -280,11 +134,11 @@ export default function PromptsPage() {
         <button
           type="button"
           onClick={handleGenerateSuggestions}
-          disabled={busy}
+          disabled={saving}
           className="inline-flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50 disabled:opacity-60"
         >
           <Sparkle size={16} />
-          <span>{busy ? "Updating..." : "Generate suggestions"}</span>
+          <span>Generate suggestions</span>
         </button>
       </div>
 
@@ -315,8 +169,7 @@ export default function PromptsPage() {
                   <button
                     type="button"
                     onClick={() => handleDelete(item)}
-                    disabled={busy}
-                    className="text-neutral-400 hover:text-red-600 p-1 disabled:opacity-50"
+                    className="text-neutral-400 hover:text-red-600 p-1"
                     title="Delete item"
                   >
                     <Trash size={16} />
@@ -339,11 +192,11 @@ export default function PromptsPage() {
             />
             <button
               type="submit"
-              disabled={busy}
+              disabled={saving}
               className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
             >
               <Plus size={15} weight="bold" />
-              <span>{busy ? "Adding..." : "Add item"}</span>
+              <span>{saving ? "Adding..." : "Add item"}</span>
             </button>
           </form>
         </div>
