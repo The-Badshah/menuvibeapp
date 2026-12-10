@@ -26,7 +26,9 @@ export default function PromptsPage() {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`/api/prompts?site=${encodeURIComponent(activeSite)}`);
+      const res = await fetch(
+        `/api/prompts?site=${encodeURIComponent(activeSite)}`
+      );
       if (!res.ok) throw new Error("Could not load menu items.");
       const data = await res.json();
       const list = Array.isArray(data) ? data : data.prompts || data.items || [];
@@ -34,7 +36,10 @@ export default function PromptsPage() {
         list.map((entry: any, idx: number) =>
           typeof entry === "string"
             ? { id: `${idx}-${entry}`, text: entry }
-            : { id: String(entry.id ?? idx), text: String(entry.text ?? entry.prompt ?? "") }
+            : {
+                id: String(entry.id ?? idx),
+                text: String(entry.text ?? entry.prompt ?? ""),
+              }
         )
       );
     } catch (err: any) {
@@ -58,11 +63,26 @@ export default function PromptsPage() {
       const res = await fetch("/api/prompts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ site: activeSite, domain: activeSite, prompt: trimmed, text: trimmed }),
+        body: JSON.stringify({
+          site: activeSite,
+          domain: activeSite,
+          prompt: trimmed,
+          text: trimmed,
+        }),
       });
+      const rawText = await res.text();
+      let data: any = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Could not add menu item.");
+        throw new Error(
+          data.error ||
+            rawText ||
+            `Could not add menu item (HTTP ${res.status}).`
+        );
       }
       setInput("");
       await loadItems();
@@ -103,7 +123,12 @@ export default function PromptsPage() {
         await fetch("/api/prompts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ site: activeSite, domain: activeSite, prompt: sample, text: sample }),
+          body: JSON.stringify({
+            site: activeSite,
+            domain: activeSite,
+            prompt: sample,
+            text: sample,
+          }),
         });
       }
       await loadItems();
@@ -176,7 +201,10 @@ export default function PromptsPage() {
             </ul>
           )}
 
-          <form onSubmit={handleAdd} className="flex items-center gap-2 pt-2 border-t border-neutral-100">
+          <form
+            onSubmit={handleAdd}
+            className="flex items-center gap-2 pt-2 border-t border-neutral-100"
+          >
             <input
               type="text"
               value={input}
@@ -197,4 +225,4 @@ export default function PromptsPage() {
       </div>
     </div>
   );
-}
+  }
