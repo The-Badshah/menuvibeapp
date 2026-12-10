@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useOutletContext } from "react-router";
+import { useFetcher, useLoaderData, useOutletContext } from "react-router";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import type { DashboardContext } from "./layout";
 import { NoSiteSelected } from "~/components/empty-state";
@@ -18,16 +18,7 @@ type MenuItem = {
   text: string;
 };
 
-const storeBySite = new Map<string, PromptEntry[]>();
-
-function jsonResponse(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-    },
-  });
-}
+const memoryStore = new Map<string, PromptEntry[]>();
 
 function normalizeSite(url: URL, body?: Record<string, unknown>): string {
   const qSite = url.searchParams.get("site")?.trim();
@@ -44,284 +35,218 @@ function normalizeSite(url: URL, body?: Record<string, unknown>): string {
   return "menuvibe.pro";
 }
 
-function getSiteList(site: string): PromptEntry[] {
-  if (!storeBySite.has(site)) {
-    storeBySite.set(site, []);
-  }
-  return storeBySite.get(site)!;
+function getKv(context: unknown): KVNamespace | null {
+  const env = (context as { cloudflare?: { env?: Record<string, unknown> } })
+    ?.cloudflare?.env;
+  const kv = (env?.AE0_KV || env?.MENU_KV) as KVNamespace | undefined;
+  return kv && typeof kv.get === "function" && typeof kv.put === "function"
+    ? kv
+    : null;
 }
 
-export async function loader({ request }: LoaderFunctionArgs) {
+async function readItems(
+  site: string,
+  context: unknown
+): Promise<PromptEntry[]> {
+  const kv = getKv(context);
+  const key = `prompts:${site}`;
+  if (kv) {
+    const raw = await kv.get(key, "json");
+    if (Array.isArray(raw)) {
+      return raw as PromptEntry[];
+    }
+  }
+  return memoryStore.get(site) ?? [];
+}
+
+async function writeItems(
+  site: string,
+  items: PromptEntry[],
+  context: unknown
+): Promise<void> {
+  memoryStore.set(site, items);
+  const kv = getKv(context);
+  const key = `prompts:${site}`;
+  if (kv) {
+    await kv.put(key, JSON.stringify(items));
+  }
+}
+
+export async function loader({ request, context }: LoaderFunctionArgs) {
   const url = new URL(request.url);
-  if (url.searchParams.get("format") === "json") {
-    const site = normalizeSite(url);
-    const list = getSiteList(site);
-    return jsonResponse({ ok: true, site, prompts: list, items: list });
-  }
-  return null;
+  const site = normalizeSite(url);
+  const items = await readItems(site, context);
+  return { ok: true, site, items, prompts: items };
 }
 
-export async function action({ request }: ActionFunctionArgs) {
+export async function action({ request, context }: ActionFunctionArgs) {
   try {
     const url = new URL(request.url);
-    const rawBody = await request.text();
+    const rawText = await request.text();
     let body: Record<string, unknown> = {};
-    if (rawBody) {
+    if (rawText) {
       try {
-        body = JSON.parse(rawBody) as Record<string, unknown>;
+        body = JSON.parse(rawText) as Record<string, unknown>;
       } catch {
         body = {};
       }
     }
 
-    const intent =
-      typeof body.intent === "string"
-        ? body.intent.trim()
-        : url.searchParams.get("intent")?.trim() || "";
+    const site = normalizeSite(url, body);
+    const intent = typeof body.intent === "string" ? body.intent.trim() : "";
+    const current = await readItems(site, context);
 
-    if (request.method === "DELETE" || intent === "delete") {
-      const site = normalizeSite(url, body);
-      const id =
-        url.searchParams.get("id")?.trim() ||
-        (typeof body.id === "string" ? body.id.trim() : "");
+    if (intent === "delete") {
+      const id = typeof body.id === "string" ? body.id.trim() : "";
       const promptText =
-        url.searchParams.get("prompt")?.trim() ||
-        (typeof body.prompt === "string" ? body.prompt.trim() : "");
-
-      const list = getSiteList(site);
-      const nextList = list.filter((item) => {
+        typeof body.prompt === "string" ? body.prompt.trim() : "";
+      const next = current.filter((item) => {
         if (id && item.id === id) return false;
         if (!id && promptText && item.text === promptText) return false;
         return true;
       });
-
-      storeBySite.set(site, nextList);
-      return jsonResponse({
-        ok: true,
-        site,
-        deletedId: id,
-        prompts: nextList,
-        items: nextList,
-      });
+      await writeItems(site, next, context);
+      return { ok: true, site, items: next, prompts: next };
     }
 
-    if (intent === "list") {
-      const site = normalizeSite(url, body);
-      const list = getSiteList(site);
-      return jsonResponse({ ok: true, site, prompts: list, items: list });
-    }
-
-    if (request.method === "POST") {
-      const site = normalizeSite(url, body);
-      const rawText =
-        typeof body.text === "string" && body.text.trim()
-          ? body.text.trim()
-          : typeof body.prompt === "string" && body.prompt.trim()
-            ? body.prompt.trim()
-            : typeof body.name === "string" && body.name.trim()
-              ? body.name.trim()
-              : "";
-
-      if (!rawText) {
-        return jsonResponse(
-          { ok: false, error: "Please enter a menu item name." },
-          400
-        );
-      }
-
-      const entry: PromptEntry = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        site,
-        text: rawText,
-        prompt: rawText,
-        createdAt: new Date().toISOString(),
-      };
-
-      const list = getSiteList(site);
-      list.unshift(entry);
-
-      return jsonResponse(
-        {
-          ok: true,
+    if (intent === "seed") {
+      const defaults = [
+        "Chef Special Combo — ₹149",
+        "Crispy Veg Burger — ₹79",
+        "Masala Hakka Noodles — ₹119",
+      ];
+      const existingTexts = new Set(current.map((i) => i.text));
+      const added: PromptEntry[] = defaults
+        .filter((d) => !existingTexts.has(d))
+        .map((sample, idx) => ({
+          id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
           site,
-          item: entry,
-          prompt: entry,
-          prompts: list,
-          items: list,
-        },
-        201
-      );
+          text: sample,
+          prompt: sample,
+          createdAt: new Date().toISOString(),
+        }));
+      const next = [...added, ...current];
+      await writeItems(site, next, context);
+      return { ok: true, site, items: next, prompts: next };
     }
 
-    return jsonResponse({ ok: false, error: "Method not allowed." }, 405);
+    const nameText =
+      typeof body.text === "string" && body.text.trim()
+        ? body.text.trim()
+        : typeof body.prompt === "string" && body.prompt.trim()
+          ? body.prompt.trim()
+          : "";
+
+    if (!nameText) {
+      return { ok: false, error: "Please enter a menu item name.", items: current };
+    }
+
+    const entry: PromptEntry = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      site,
+      text: nameText,
+      prompt: nameText,
+      createdAt: new Date().toISOString(),
+    };
+
+    const next = [entry, ...current];
+    await writeItems(site, next, context);
+    return { ok: true, site, item: entry, items: next, prompts: next };
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : String(err || "Unknown server error");
-    return jsonResponse({ ok: false, error: `Action error: ${message}` }, 500);
+    const msg =
+      err instanceof Error ? err.message : String(err || "Unknown error");
+    return { ok: false, error: `Save failed: ${msg}` };
   }
 }
 
 export default function PromptsPage() {
   const { activeSite } = useOutletContext<DashboardContext>();
-  const [items, setItems] = useState<MenuItem[]>([]);
+  const loaderData = useLoaderData<typeof loader>();
+  const fetcher = useFetcher<typeof action>();
+
   const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [suggesting, setSuggesting] = useState(false);
   const [error, setError] = useState("");
 
   if (!activeSite) {
     return <NoSiteSelected />;
   }
 
-  const endpoint = `/prompts?site=${encodeURIComponent(activeSite)}`;
+  const rawList =
+    fetcher.data && Array.isArray(fetcher.data.items)
+      ? fetcher.data.items
+      : loaderData?.items ?? [];
 
-  async function loadItems() {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ intent: "list", site: activeSite }),
-      });
-      const rawText = await res.text();
-      let data: any = {};
-      try {
-        data = rawText ? JSON.parse(rawText) : {};
-      } catch {
-        data = {};
-      }
-      if (!res.ok) {
-        throw new Error(
-          data.error || rawText || `Could not load menu items (HTTP ${res.status}).`
-        );
-      }
-      const list = Array.isArray(data) ? data : data.prompts || data.items || [];
-      setItems(
-        list.map((entry: any, idx: number) =>
-          typeof entry === "string"
-            ? { id: `${idx}-${entry}`, text: entry }
-            : {
-                id: String(entry.id ?? idx),
-                text: String(entry.text ?? entry.prompt ?? ""),
-              }
-        )
-      );
-    } catch (err: any) {
-      setError(err?.message || "Failed to load menu items.");
-    } finally {
-      setLoading(false);
-    }
-  }
+  const items: MenuItem[] = rawList.map((entry: any, idx: number) =>
+    typeof entry === "string"
+      ? { id: `${idx}-${entry}`, text: entry }
+      : {
+          id: String(entry.id ?? idx),
+          text: String(entry.text ?? entry.prompt ?? ""),
+        }
+  );
+
+  const busy = fetcher.state !== "idle";
 
   useEffect(() => {
-    loadItems();
-  }, [activeSite]);
+    if (fetcher.data && fetcher.data.ok === false && fetcher.data.error) {
+      setError(String(fetcher.data.error));
+    } else if (fetcher.data && fetcher.data.ok === true) {
+      setError("");
+    }
+  }, [fetcher.data]);
 
-  async function handleAdd(e: React.FormEvent) {
+  function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = input.trim();
     if (!trimmed) return;
-    setSaving(true);
     setError("");
-    try {
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          site: activeSite,
-          domain: activeSite,
-          prompt: trimmed,
-          text: trimmed,
-        }),
-      });
-      const rawText = await res.text();
-      let data: any = {};
-      try {
-        data = rawText ? JSON.parse(rawText) : {};
-      } catch {
-        data = {};
+    setInput("");
+    fetcher.submit(
+      JSON.stringify({
+        intent: "add",
+        site: activeSite,
+        domain: activeSite,
+        text: trimmed,
+        prompt: trimmed,
+      }),
+      {
+        method: "post",
+        encType: "application/json",
+        action: `/prompts?site=${encodeURIComponent(activeSite)}`,
       }
-      if (!res.ok) {
-        throw new Error(
-          data.error ||
-            rawText ||
-            `Could not add menu item (HTTP ${res.status}).`
-        );
-      }
-      setInput("");
-      await loadItems();
-    } catch (err: any) {
-      setError(err?.message || "Error adding menu item.");
-    } finally {
-      setSaving(false);
-    }
+    );
   }
 
-  async function handleDelete(item: MenuItem) {
+  function handleDelete(item: MenuItem) {
     setError("");
-    try {
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          intent: "delete",
-          site: activeSite,
-          id: item.id,
-          prompt: item.text,
-        }),
-      });
-      const rawText = await res.text();
-      let data: any = {};
-      try {
-        data = rawText ? JSON.parse(rawText) : {};
-      } catch {
-        data = {};
+    fetcher.submit(
+      JSON.stringify({
+        intent: "delete",
+        site: activeSite,
+        id: item.id,
+        prompt: item.text,
+      }),
+      {
+        method: "post",
+        encType: "application/json",
+        action: `/prompts?site=${encodeURIComponent(activeSite)}`,
       }
-      if (!res.ok) {
-        throw new Error(
-          data.error ||
-            rawText ||
-            `Could not remove menu item (HTTP ${res.status}).`
-        );
-      }
-      await loadItems();
-    } catch (err: any) {
-      setError(err?.message || "Error removing menu item.");
-    }
+    );
   }
 
-  async function handleGenerateSuggestions() {
-    setSuggesting(true);
+  function handleGenerateSuggestions() {
     setError("");
-    try {
-      const defaults = [
-        "Chef Special Combo — ₹149",
-        "Crispy Veg Burger — ₹79",
-        "Masala Hakka Noodles — ₹119",
-      ];
-      for (const sample of defaults) {
-        const res = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            site: activeSite,
-            domain: activeSite,
-            prompt: sample,
-            text: sample,
-          }),
-        });
-        if (!res.ok) {
-          throw new Error(`Could not add sample item (HTTP ${res.status}).`);
-        }
+    fetcher.submit(
+      JSON.stringify({
+        intent: "seed",
+        site: activeSite,
+      }),
+      {
+        method: "post",
+        encType: "application/json",
+        action: `/prompts?site=${encodeURIComponent(activeSite)}`,
       }
-      await loadItems();
-    } catch (err: any) {
-      setError(err?.message || "Could not add sample menu items.");
-    } finally {
-      setSuggesting(false);
-    }
+    );
   }
 
   return (
@@ -337,11 +262,11 @@ export default function PromptsPage() {
         <button
           type="button"
           onClick={handleGenerateSuggestions}
-          disabled={suggesting}
+          disabled={busy}
           className="inline-flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50 disabled:opacity-60"
         >
           <Sparkle size={16} />
-          <span>{suggesting ? "Adding samples..." : "Generate suggestions"}</span>
+          <span>{busy ? "Updating..." : "Generate suggestions"}</span>
         </button>
       </div>
 
@@ -357,11 +282,7 @@ export default function PromptsPage() {
         </div>
 
         <div className="min-h-[160px] p-4 flex flex-col justify-between gap-4">
-          {loading ? (
-            <p className="text-sm text-neutral-400 my-auto text-center">
-              Loading menu items...
-            </p>
-          ) : items.length === 0 ? (
+          {items.length === 0 ? (
             <p className="text-sm text-neutral-400 my-auto text-center">
               No menu items yet. Use the Generate suggestions button above, or add one below.
             </p>
@@ -376,7 +297,8 @@ export default function PromptsPage() {
                   <button
                     type="button"
                     onClick={() => handleDelete(item)}
-                    className="text-neutral-400 hover:text-red-600 p-1"
+                    disabled={busy}
+                    className="text-neutral-400 hover:text-red-600 p-1 disabled:opacity-50"
                     title="Delete item"
                   >
                     <Trash size={16} />
@@ -399,11 +321,11 @@ export default function PromptsPage() {
             />
             <button
               type="submit"
-              disabled={saving}
+              disabled={busy}
               className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
             >
               <Plus size={15} weight="bold" />
-              <span>{saving ? "Adding..." : "Add item"}</span>
+              <span>{busy ? "Adding..." : "Add item"}</span>
             </button>
           </form>
         </div>
