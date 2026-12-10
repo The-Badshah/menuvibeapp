@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { useFetcher, useLoaderData, useOutletContext } from "react-router";
+import {
+  isRouteErrorResponse,
+  useFetcher,
+  useLoaderData,
+  useOutletContext,
+  useRouteError,
+} from "react-router";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import type { DashboardContext } from "./layout";
 import { NoSiteSelected } from "~/components/empty-state";
@@ -65,7 +71,7 @@ async function readItems(
         }
       }
     } catch {
-      // fallback to memory store
+      // fallback
     }
   }
   return memoryStore.get(site) ?? [];
@@ -101,14 +107,19 @@ export async function action({ request, context }: ActionFunctionArgs) {
   let site = "menuvibe.pro";
   try {
     const url = new URL(request.url);
-    const rawText = await request.text();
+    const contentType = request.headers.get("content-type") || "";
     let body: Record<string, unknown> = {};
-    if (rawText) {
-      try {
+
+    if (contentType.includes("application/json")) {
+      const rawText = await request.text();
+      if (rawText) {
         body = JSON.parse(rawText) as Record<string, unknown>;
-      } catch {
-        body = {};
       }
+    } else {
+      const formData = await request.formData();
+      formData.forEach((value, key) => {
+        if (typeof value === "string") body[key] = value;
+      });
     }
 
     site = normalizeSite(url, body);
@@ -182,6 +193,25 @@ export async function action({ request, context }: ActionFunctionArgs) {
   }
 }
 
+export function ErrorBoundary() {
+  const error = useRouteError();
+  let details = "Unknown route error";
+  if (isRouteErrorResponse(error)) {
+    details = `HTTP ${error.status}: ${error.statusText || JSON.stringify(error.data)}`;
+  } else if (error instanceof Error) {
+    details = `${error.name}: ${error.message}`;
+  } else if (typeof error === "string") {
+    details = error;
+  }
+
+  return (
+    <div className="max-w-3xl p-4 rounded-xl border border-red-200 bg-red-50 text-red-800 space-y-1">
+      <div className="font-semibold text-sm">Menu Items Error</div>
+      <div className="text-xs font-mono break-all">{details}</div>
+    </div>
+  );
+}
+
 export default function PromptsPage() {
   const outlet = useOutletContext<DashboardContext | null>();
   const loaderData = useLoaderData<typeof loader>();
@@ -228,52 +258,30 @@ export default function PromptsPage() {
     if (!trimmed) return;
     setError("");
     setInput("");
-    fetcher.submit(
-      JSON.stringify({
-        intent: "add",
-        site: activeSite,
-        domain: activeSite,
-        text: trimmed,
-        prompt: trimmed,
-      }),
-      {
-        method: "post",
-        encType: "application/json",
-        action: `/prompts?site=${encodeURIComponent(activeSite)}`,
-      }
-    );
+    const fd = new FormData();
+    fd.set("intent", "add");
+    fd.set("site", activeSite);
+    fd.set("text", trimmed);
+    fd.set("prompt", trimmed);
+    fetcher.submit(fd, { method: "post" });
   }
 
   function handleDelete(item: MenuItem) {
     setError("");
-    fetcher.submit(
-      JSON.stringify({
-        intent: "delete",
-        site: activeSite,
-        id: item.id,
-        prompt: item.text,
-      }),
-      {
-        method: "post",
-        encType: "application/json",
-        action: `/prompts?site=${encodeURIComponent(activeSite)}`,
-      }
-    );
+    const fd = new FormData();
+    fd.set("intent", "delete");
+    fd.set("site", activeSite);
+    fd.set("id", item.id);
+    fd.set("prompt", item.text);
+    fetcher.submit(fd, { method: "post" });
   }
 
   function handleGenerateSuggestions() {
     setError("");
-    fetcher.submit(
-      JSON.stringify({
-        intent: "seed",
-        site: activeSite,
-      }),
-      {
-        method: "post",
-        encType: "application/json",
-        action: `/prompts?site=${encodeURIComponent(activeSite)}`,
-      }
-    );
+    const fd = new FormData();
+    fd.set("intent", "seed");
+    fd.set("site", activeSite);
+    fetcher.submit(fd, { method: "post" });
   }
 
   return (
@@ -359,4 +367,4 @@ export default function PromptsPage() {
       </div>
     </div>
   );
-            }
+}
