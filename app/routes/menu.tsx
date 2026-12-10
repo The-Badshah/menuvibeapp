@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Route } from "./+types/menu";
 
 type MenuDisplayItem = {
@@ -7,6 +7,7 @@ type MenuDisplayItem = {
   price: number;
   cat: string;
   veg: boolean;
+  isCustom?: boolean;
 };
 
 const ITEMS: MenuDisplayItem[] = [
@@ -37,8 +38,9 @@ function parseSavedPromptItem(rawText: string, index: number): MenuDisplayItem |
     id: `custom-${index}-${name.toLowerCase().replace(/\s+/g, "-")}`,
     name: name || cleaned,
     price: Number.isFinite(price) && price > 0 ? price : 99,
-    cat: "Menu Item",
+    cat: "Chef's Pick",
     veg: !isNonVeg,
+    isCustom: true,
   };
 }
 
@@ -133,6 +135,7 @@ export async function loader({ params }: Route.LoaderArgs) {
 export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
   const { slug, storeName, phone, deliveryFee, address } = loaderData;
   const [customItems, setCustomItems] = useState<MenuDisplayItem[]>([]);
+  const [selectedCat, setSelectedCat] = useState<string>("All");
   const [vegOnly, setVegOnly] = useState(false);
   const [cartCount, setCartCount] = useState(0);
   const [subtotal, setSubtotal] = useState(0);
@@ -149,9 +152,23 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
     setCustomItems(loadCustomItemsFromStorage(slug));
   }, [slug]);
 
-  const allItems = [...customItems, ...ITEMS];
-  const visibleItems = vegOnly ? allItems.filter((i) => i.veg) : allItems;
-  const appliedDelivery = orderMode === "Delivery" && subtotal > 0 ? deliveryFee : 0;
+  const allItems = useMemo(() => [...customItems, ...ITEMS], [customItems]);
+
+  const categories = useMemo(() => {
+    const unique = Array.from(new Set(allItems.map((i) => i.cat)));
+    return ["All", ...unique];
+  }, [allItems]);
+
+  const visibleItems = useMemo(() => {
+    return allItems.filter((item) => {
+      if (vegOnly && !item.veg) return false;
+      if (selectedCat !== "All" && item.cat !== selectedCat) return false;
+      return true;
+    });
+  }, [allItems, vegOnly, selectedCat]);
+
+  const appliedDelivery =
+    orderMode === "Delivery" && subtotal > 0 ? deliveryFee : 0;
   const grandTotal = subtotal + appliedDelivery;
 
   function completeOrder(paymentLabel: string) {
@@ -206,7 +223,8 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
 
       if (!orderRes.ok || !orderData?.razorpayOrderId || !orderData?.keyId) {
         setErrorMsg(
-          orderData?.error || `Razorpay order create nahi ho paya (${orderRes.status}).`
+          orderData?.error ||
+            `Razorpay order create nahi ho paya (${orderRes.status}).`
         );
         setProcessing(false);
         return;
@@ -269,215 +287,265 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
       rzp.open();
     } catch (err: any) {
       setErrorMsg(
-        err?.message ? `Error: ${err.message}` : "Razorpay start karne mein error aaya."
+        err?.message
+          ? `Error: ${err.message}`
+          : "Razorpay start karne mein error aaya."
       );
       setProcessing(false);
     }
   }
 
   return (
-    <div className="min-h-screen bg-[#0d0b09] text-[#f5efe6] p-4 pb-28">
-      <div className="max-w-2xl mx-auto space-y-4">
-        <div className="border-b border-[#2a231d] pb-4">
-          <h1 className="text-xl font-bold text-white">{storeName}</h1>
-          <p className="text-xs text-[#b8ab9c] mt-1">
-            {address} · {slug}
+    <div className="min-h-screen bg-[#080706] text-[#F7F2E7] selection:bg-[#E5C07B]/30 selection:text-[#F7F2E7] pb-32 relative overflow-x-hidden">
+      <style>{`
+        @keyframes mvRiseIn {
+          from {
+            opacity: 0;
+            transform: translateY(14px) scale(0.99);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+        @keyframes mvGoldSheen {
+          0%, 100% {
+            background-position: 0% 50%;
+          }
+          50% {
+            background-position: 100% 50%;
+          }
+        }
+        @keyframes mvFloatGlow {
+          0%, 100% {
+            transform: translate(0, 0) scale(1);
+            opacity: 0.45;
+          }
+          50% {
+            transform: translate(8px, -10px) scale(1.06);
+            opacity: 0.7;
+          }
+        }
+        .mv-rise {
+          animation: mvRiseIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .mv-gold-text {
+          background: linear-gradient(120deg, #F7E3B5 0%, #E5C07B 45%, #B8873B 100%);
+          background-size: 200% 200%;
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+          animation: mvGoldSheen 6s ease-in-out infinite;
+        }
+        .mv-gold-btn {
+          background: linear-gradient(135deg, #F0CE8A 0%, #D4A44C 55%, #B6822B 100%);
+          background-size: 180% 180%;
+          transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, filter 0.2s ease;
+        }
+        .mv-gold-btn:hover {
+          background-position: 100% 50%;
+          box-shadow: 0 10px 28px -6px rgba(212, 164, 76, 0.45);
+          filter: brightness(1.04);
+        }
+        .mv-gold-btn:active {
+          transform: scale(0.96);
+        }
+        .mv-card {
+          background: linear-gradient(165deg, rgba(28, 23, 18, 0.92) 0%, rgba(15, 12, 10, 0.96) 100%);
+          border: 1px solid rgba(229, 192, 123, 0.14);
+          transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
+        }
+        .mv-card:hover {
+          transform: translateY(-2px);
+          border-color: rgba(229, 192, 123, 0.36);
+          box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(229, 192, 123, 0.08);
+        }
+        .mv-ambient-orb {
+          animation: mvFloatGlow 8s ease-in-out infinite;
+        }
+      `}</style>
+
+      {/* Ambient Champagne Glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed -top-28 left-1/2 -translate-x-1/2 w-[520px] h-[260px] rounded-full bg-[#D4A44C]/15 blur-3xl mv-ambient-orb"
+      />
+
+      <div className="max-w-2xl mx-auto space-y-5 relative z-10">
+        {/* Luxury Store Header */}
+        <header className="mv-rise rounded-3xl bg-gradient-to-b from-[#1A1510]/95 to-[#100D0A]/95 border border-[#E5C07B]/20 p-5 shadow-2xl backdrop-blur-md">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5C07B]/30 bg-[#E5C07B]/10 px-3 py-1 text-[10px] font-semibold tracking-[0.18em] uppercase text-[#E5C07B]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#E5C07B] animate-pulse" />
+              Curated Dining Menu
+            </span>
+            <span className="text-[11px] font-medium tracking-wider uppercase text-[#9E8F7A]">
+              {slug}
+            </span>
+          </div>
+
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight mv-gold-text">
+            {storeName}
+          </h1>
+          <p className="text-xs text-[#B9AA95] mt-1.5 leading-relaxed">
+            {address}
           </p>
-        </div>
 
-        <div className="flex items-center justify-between gap-2">
-          <a
-            href={`tel:${phone}`}
-            className="rounded-xl bg-[#1b1612] border border-[#2f2720] px-3 py-2 text-xs font-medium text-amber-300"
-          >
-            Call {phone}
-          </a>
-          <button
-            type="button"
-            onClick={() => setVegOnly((v) => !v)}
-            className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
-              vegOnly
-                ? "bg-emerald-500/20 border-emerald-500 text-emerald-300"
-                : "bg-[#1b1612] border-[#2f2720] text-[#cbbca9]"
-            }`}
-          >
-            {vegOnly ? "Pure Veg: ON" : "Pure Veg"}
-          </button>
-        </div>
+          <div className="mt-4 pt-3.5 border-t border-[#E5C07B]/12 flex flex-wrap items-center justify-between gap-2.5">
+            <a
+              href={`tel:${phone}`}
+              className="inline-flex items-center gap-2 rounded-2xl bg-[#14100C] hover:bg-[#1E1812] border border-[#E5C07B]/25 px-3.5 py-2 text-xs font-medium text-[#F0CE8A] transition"
+            >
+              <span>Concierge · {phone}</span>
+            </a>
 
-        <div className="space-y-1.5">
-          <p className="text-xs font-semibold text-[#cbbca9]">Order Mode</p>
-          <div className="grid grid-cols-3 gap-2">
-            {(["Dine-in", "Takeaway", "Delivery"] as OrderMode[]).map((mode) => (
+            <button
+              type="button"
+              onClick={() => setVegOnly((v) => !v)}
+              className={`rounded-2xl border px-3.5 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer ${
+                vegOnly
+                  ? "bg-emerald-500/15 border-emerald-400/60 text-emerald-300 shadow-[0_0_20px_-6px_rgba(52,211,153,0.45)]"
+                  : "bg-[#14100C] border-[#E5C07B]/20 text-[#CBBBA3] hover:border-[#E5C07B]/45 hover:text-[#F7F2E7]"
+              }`}
+            >
+              {vegOnly ? "● Pure Veg Active" : "Pure Veg Only"}
+            </button>
+          </div>
+        </header>
+
+        {/* Order Mode Selector */}
+        <section className="mv-rise space-y-2" style={{ animationDelay: "60ms" }}>
+          <div className="flex items-center justify-between px-1">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#A89882]">
+              Service Experience
+            </p>
+            {orderMode === "Delivery" && (
+              <span className="text-[11px] text-[#E5C07B]/90">
+                Delivery Fee: ₹{deliveryFee}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 p-1.5 rounded-2xl bg-[#120F0C] border border-[#E5C07B]/15">
+            {(["Dine-in", "Takeaway", "Delivery"] as OrderMode[]).map((mode) => {
+              const active = orderMode === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setOrderMode(mode)}
+                  className={`rounded-xl py-2.5 text-xs font-semibold tracking-wide transition-all duration-200 cursor-pointer ${
+                    active
+                      ? "mv-gold-btn text-[#120D08] shadow-md font-bold"
+                      : "text-[#B9AA95] hover:text-[#F7F2E7] hover:bg-white/[0.03]"
+                  }`}
+                >
+                  {mode}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Category Filter Pills */}
+        <section
+          className="mv-rise flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"
+          style={{ animationDelay: "100ms" }}
+        >
+          {categories.map((cat) => {
+            const isSelected = selectedCat === cat;
+            return (
               <button
-                key={mode}
+                key={cat}
                 type="button"
-                onClick={() => setOrderMode(mode)}
-                className={`rounded-xl py-2 text-xs font-semibold border ${
-                  orderMode === mode
-                    ? "bg-amber-500 text-[#0d0b09] border-amber-500"
-                    : "bg-[#17120e] text-[#cbbca9] border-[#2a231d]"
+                onClick={() => setSelectedCat(cat)}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium border transition-all duration-200 cursor-pointer ${
+                  isSelected
+                    ? "bg-[#E5C07B]/20 border-[#E5C07B] text-[#F5DC9F]"
+                    : "bg-[#130F0C] border-[#E5C07B]/15 text-[#A89882] hover:text-[#F7F2E7] hover:border-[#E5C07B]/35"
                 }`}
               >
-                {mode}
+                {cat}
               </button>
-            ))}
-          </div>
-        </div>
+            );
+          })}
+        </section>
 
+        {/* Order Confirmation Banner */}
         {placedMsg && (
-          <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/40 p-3 text-xs text-emerald-200">
-            {placedMsg}
+          <div className="mv-rise rounded-2xl bg-gradient-to-r from-emerald-950/80 via-emerald-900/50 to-emerald-950/80 border border-emerald-400/40 p-4 text-xs text-emerald-200 shadow-lg">
+            <div className="font-semibold uppercase tracking-wider text-[10px] text-emerald-300 mb-1">
+              Confirmed
+            </div>
+            <div>{placedMsg}</div>
           </div>
         )}
 
-        <div className="space-y-2.5">
-          {visibleItems.map((item) => (
-            <div
-              key={item.id}
-              className="rounded-xl bg-[#17120e] border border-[#2a231d] p-3.5 flex items-center justify-between gap-3"
-            >
-              <div>
-                <p className="text-sm font-semibold text-white">{item.name}</p>
-                <p className="text-xs text-[#9c8e7e]">
-                  {item.cat} · {item.veg ? "Veg" : "Non-Veg"}
-                </p>
-                <p className="text-sm font-bold text-amber-400 mt-1">
-                  ₹{item.price}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setCartCount((c) => c + 1);
-                  setSubtotal((t) => t + item.price);
-                  setPlacedMsg("");
-                  setErrorMsg("");
-                }}
-                className="rounded-xl bg-amber-500 text-[#0d0b09] font-bold text-xs px-3.5 py-2"
+        {/* Menu Items List */}
+        <section className="space-y-3">
+          {visibleItems.length === 0 ? (
+            <div className="mv-card rounded-2xl p-8 text-center text-xs text-[#A89882]">
+              No items match the current filter.
+            </div>
+          ) : (
+            visibleItems.map((item, idx) => (
+              <div
+                key={item.id}
+                style={{ animationDelay: `${Math.min(idx * 45, 280)}ms` }}
+                className="mv-rise mv-card rounded-2xl p-4 flex items-center justify-between gap-4"
               >
-                + Add
-              </button>
-            </div>
-          ))}
-        </div>
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span
+                      className={`inline-block h-2.5 w-2.5 rounded-full ring-2 ring-offset-2 ring-offset-[#14100C] ${
+                        item.veg
+                          ? "bg-emerald-400 ring-emerald-400/40"
+                          : "bg-rose-400 ring-rose-400/40"
+                      }`}
+                      title={item.veg ? "Veg" : "Non-Veg"}
+                    />
+                    <p className="text-sm sm:text-[15px] font-semibold text-[#FBF7EE] truncate">
+                      {item.name}
+                    </p>
+                    {item.isCustom && (
+                      <span className="rounded-full bg-[#E5C07B]/15 border border-[#E5C07B]/35 px-2 py-0.5 text-[10px] font-medium text-[#E5C07B]">
+                        House Special
+                      </span>
+                    )}
+                  </div>
 
-        {cartCount > 0 && !checkoutOpen && (
-          <div className="fixed bottom-4 inset-x-4 max-w-2xl mx-auto rounded-2xl bg-amber-500 text-[#0d0b09] px-4 py-3 flex items-center justify-between font-bold text-xs sm:text-sm shadow-lg">
-            <span>
-              {cartCount} item(s) · ₹{grandTotal} ({orderMode})
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setErrorMsg("");
-                setCheckoutOpen(true);
-              }}
-              className="rounded-xl bg-[#0d0b09] text-amber-400 px-3.5 py-1.5 text-xs"
-            >
-              Checkout
-            </button>
-          </div>
-        )}
+                  <p className="text-[11px] text-[#9E8F7A] pl-4.5">
+                    {item.cat} · {item.veg ? "Vegetarian" : "Non-Vegetarian"}
+                  </p>
 
-        {cartCount > 0 && checkoutOpen && (
-          <div className="rounded-2xl bg-[#17120e] border border-amber-500/40 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-white">
-                Checkout · {orderMode}
-              </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setErrorMsg("");
-                  setCheckoutOpen(false);
-                }}
-                className="text-xs text-[#9c8e7e]"
-              >
-                Close
-              </button>
-            </div>
-
-            <input
-              type="text"
-              value={tableOrAddress}
-              onChange={(e) => setTableOrAddress(e.target.value)}
-              placeholder={
-                orderMode === "Dine-in"
-                  ? "Table number (e.g. Table 2)"
-                  : orderMode === "Delivery"
-                  ? "Delivery address in Ashok Nagar / nearby"
-                  : "Pickup note (optional)"
-              }
-              className="w-full rounded-xl bg-[#110d0a] border border-[#2f2720] px-3 py-2 text-xs text-white"
-            />
-
-            <div className="space-y-1.5">
-              <p className="text-xs font-semibold text-[#cbbca9]">Payment Method</p>
-              <div className="grid grid-cols-2 gap-2">
-                {(["Razorpay", "Pay Later"] as PaymentMethod[]).map((method) => (
-                  <button
-                    key={method}
-                    type="button"
-                    onClick={() => {
-                      setPaymentMethod(method);
-                      setErrorMsg("");
-                    }}
-                    className={`rounded-xl py-2 text-xs font-semibold border ${
-                      paymentMethod === method
-                        ? "bg-emerald-500/20 text-emerald-300 border-emerald-500"
-                        : "bg-[#110d0a] text-[#cbbca9] border-[#2f2720]"
-                    }`}
-                  >
-                    {method}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {paymentMethod === "Razorpay" && (
-              <div className="rounded-xl bg-[#110d0a] border border-amber-500/30 p-3 text-xs text-[#cbbca9]">
-                Payment Razorpay checkout se verify hoga. Bina verified payment ke order confirm nahi hoga.
-              </div>
-            )}
-
-            {errorMsg && (
-              <p className="text-xs text-red-400 font-medium">{errorMsg}</p>
-            )}
-
-            <div className="border-t border-[#2a231d] pt-2.5 space-y-1 text-xs">
-              <div className="flex justify-between text-[#b8ab9c]">
-                <span>Items Total</span>
-                <span>₹{subtotal}</span>
-              </div>
-              {appliedDelivery > 0 && (
-                <div className="flex justify-between text-[#b8ab9c]">
-                  <span>Delivery Fee</span>
-                  <span>₹{appliedDelivery}</span>
+                  <p className="text-sm font-bold text-[#E5C07B] pl-4.5 pt-0.5">
+                    ₹{item.price}
+                  </p>
                 </div>
-              )}
-              <div className="flex justify-between text-sm font-bold text-white pt-1">
-                <span>Total Payable</span>
-                <span className="text-amber-400">₹{grandTotal}</span>
-              </div>
-            </div>
 
-            <button
-              type="button"
-              disabled={processing}
-              onClick={handleConfirmOrder}
-              className="w-full rounded-xl bg-amber-500 text-[#0d0b09] font-bold py-2.5 text-xs sm:text-sm disabled:opacity-60"
-            >
-              {processing
-                ? "Processing..."
-                : paymentMethod === "Razorpay"
-                ? `Pay & Order · ₹${grandTotal}`
-                : `Place Order · ₹${grandTotal}`}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-    }
-      
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCartCount((c) => c + 1);
+                    setSubtotal((t) => t + item.price);
+                    setPlacedMsg("");
+                    setErrorMsg("");
+                  }}
+                  className="shrink-0 mv-gold-btn text-[#120D08] font-bold text-xs px-4 py-2.5 rounded-xl cursor-pointer"
+                >
+                  + Add
+                </button>
+              </div>
+            ))
+          )}
+        </section>
+
+        {/* Floating Luxury Checkout Bar */}
+        {cartCount > 0 && !checkoutOpen && (
+          <div className="mv-rise fixed bottom-4 inset-x-4 max-w-2xl mx-auto z-30 rounded-2xl bg-[#16120E]/95 backdrop-blur-xl border border-[#E5C07B]/45 px-4 py-3.5 flex items-center justify-between gap-3 shadow-[0_18px_45px_rgba(0,0,0,0.85)]">
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-[0.14em] text-[#E5C07B] font-semibold">
+                Selected Tray · {orderMode}
+              </p>
+              <p className="text-xs sm:text-sm font-bold text-[#FBF7EE] truncate">
+                {cartCount} item(s) · 
