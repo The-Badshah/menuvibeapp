@@ -36,12 +36,17 @@ function normalizeSite(url: URL, body?: Record<string, unknown>): string {
 }
 
 function getKv(context: unknown): KVNamespace | null {
-  const env = (context as { cloudflare?: { env?: Record<string, unknown> } })
-    ?.cloudflare?.env;
-  const kv = (env?.AE0_KV || env?.MENU_KV) as KVNamespace | undefined;
-  return kv && typeof kv.get === "function" && typeof kv.put === "function"
-    ? kv
-    : null;
+  try {
+    const env = (context as { cloudflare?: { env?: Record<string, unknown> } })
+      ?.cloudflare?.env;
+    const kv = (env?.AE0_KV || env?.MENU_KV) as KVNamespace | undefined;
+    if (kv && typeof kv.get === "function" && typeof kv.put === "function") {
+      return kv;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
 }
 
 async function readItems(
@@ -51,9 +56,16 @@ async function readItems(
   const kv = getKv(context);
   const key = `prompts:${site}`;
   if (kv) {
-    const raw = await kv.get(key, "json");
-    if (Array.isArray(raw)) {
-      return raw as PromptEntry[];
+    try {
+      const rawText = await kv.get(key, "text");
+      if (rawText) {
+        const parsed = JSON.parse(rawText);
+        if (Array.isArray(parsed)) {
+          return parsed as PromptEntry[];
+        }
+      }
+    } catch {
+      // fallback to memory store
     }
   }
   return memoryStore.get(site) ?? [];
@@ -73,13 +85,20 @@ async function writeItems(
 }
 
 export async function loader({ request, context }: LoaderFunctionArgs) {
-  const url = new URL(request.url);
-  const site = normalizeSite(url);
-  const items = await readItems(site, context);
-  return { ok: true, site, items, prompts: items };
+  let site = "menuvibe.pro";
+  try {
+    const url = new URL(request.url);
+    site = normalizeSite(url);
+    const items = await readItems(site, context);
+    return { ok: true, site, items, prompts: items };
+  } catch {
+    const fallback = memoryStore.get(site) ?? [];
+    return { ok: true, site, items: fallback, prompts: fallback };
+  }
 }
 
 export async function action({ request, context }: ActionFunctionArgs) {
+  let site = "menuvibe.pro";
   try {
     const url = new URL(request.url);
     const rawText = await request.text();
@@ -92,7 +111,7 @@ export async function action({ request, context }: ActionFunctionArgs) {
       }
     }
 
-    const site = normalizeSite(url, body);
+    site = normalizeSite(url, body);
     const intent = typeof body.intent === "string" ? body.intent.trim() : "";
     const current = await readItems(site, context);
 
@@ -138,7 +157,11 @@ export async function action({ request, context }: ActionFunctionArgs) {
           : "";
 
     if (!nameText) {
-      return { ok: false, error: "Please enter a menu item name.", items: current };
+      return {
+        ok: false,
+        error: "Please enter a menu item name.",
+        items: current,
+      };
     }
 
     const entry: PromptEntry = {
@@ -160,12 +183,14 @@ export async function action({ request, context }: ActionFunctionArgs) {
 }
 
 export default function PromptsPage() {
-  const { activeSite } = useOutletContext<DashboardContext>();
+  const outlet = useOutletContext<DashboardContext | null>();
   const loaderData = useLoaderData<typeof loader>();
   const fetcher = useFetcher<typeof action>();
 
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
+
+  const activeSite = outlet?.activeSite || loaderData?.site || "menuvibe.pro";
 
   if (!activeSite) {
     return <NoSiteSelected />;
@@ -174,7 +199,9 @@ export default function PromptsPage() {
   const rawList =
     fetcher.data && Array.isArray(fetcher.data.items)
       ? fetcher.data.items
-      : loaderData?.items ?? [];
+      : Array.isArray(loaderData?.items)
+        ? loaderData.items
+        : [];
 
   const items: MenuItem[] = rawList.map((entry: any, idx: number) =>
     typeof entry === "string"
@@ -332,4 +359,4 @@ export default function PromptsPage() {
       </div>
     </div>
   );
-}
+            }
