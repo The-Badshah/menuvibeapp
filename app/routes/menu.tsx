@@ -1,13 +1,85 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Route } from "./+types/menu";
 
-const ITEMS = [
+type MenuDisplayItem = {
+  id: string;
+  name: string;
+  price: number;
+  cat: string;
+  veg: boolean;
+};
+
+const ITEMS: MenuDisplayItem[] = [
   { id: "1", name: "Crispy Veg Burger", price: 99, cat: "Starter", veg: true },
   { id: "2", name: "Paneer Tikka Roll", price: 139, cat: "Starter", veg: true },
   { id: "3", name: "Peri-Peri Chicken Bowl", price: 189, cat: "Main course", veg: false },
   { id: "4", name: "Cold Coffee Frappe", price: 89, cat: "Drinks", veg: true },
   { id: "5", name: "Mini Chocolate", price: 2, cat: "Dessert", veg: true },
 ];
+
+function parseSavedPromptItem(rawText: string, index: number): MenuDisplayItem | null {
+  const cleaned = rawText.trim();
+  if (!cleaned) return null;
+
+  const match = cleaned.match(/^(.*?)\s*[-–—:|@]\s*₹?\s*(\d+(?:\.\d+)?)\s*$/);
+  const name = match ? match[1].trim() : cleaned;
+  const price = match ? Math.max(1, Math.round(Number(match[2]))) : 99;
+  const lower = cleaned.toLowerCase();
+  const isNonVeg =
+    lower.includes("chicken") ||
+    lower.includes("mutton") ||
+    lower.includes("egg") ||
+    lower.includes("fish") ||
+    lower.includes("non-veg") ||
+    lower.includes("non veg");
+
+  return {
+    id: `custom-${index}-${name.toLowerCase().replace(/\s+/g, "-")}`,
+    name: name || cleaned,
+    price: Number.isFinite(price) && price > 0 ? price : 99,
+    cat: "Menu Item",
+    veg: !isNonVeg,
+  };
+}
+
+function loadCustomItemsFromStorage(slug: string): MenuDisplayItem[] {
+  if (typeof window === "undefined") return [];
+  const candidateKeys = Array.from(
+    new Set([
+      `menuvibe_items_${slug}`,
+      `menuvibe_items_menuvibe.pro`,
+      "menuvibe_items_menuvibe.in",
+    ])
+  );
+
+  const parsedList: MenuDisplayItem[] = [];
+  const seenNames = new Set<string>();
+
+  for (const key of candidateKeys) {
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (!raw) continue;
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) continue;
+
+      arr.forEach((entry: any, idx: number) => {
+        const text =
+          typeof entry === "string"
+            ? entry
+            : String(entry?.text ?? entry?.prompt ?? "");
+        const item = parseSavedPromptItem(text, idx);
+        if (item && !seenNames.has(item.name.toLowerCase())) {
+          seenNames.add(item.name.toLowerCase());
+          parsedList.push(item);
+        }
+      });
+    } catch {
+      // ignore storage parse issues
+    }
+  }
+
+  return parsedList;
+}
 
 type OrderMode = "Dine-in" | "Takeaway" | "Delivery";
 type PaymentMethod = "Pay Later" | "Razorpay";
@@ -55,10 +127,12 @@ export async function loader({ params }: Route.LoaderArgs) {
     phone: "+919204296718",
     deliveryFee: 29,
     address: "Manak Vihar, Ashok Nagar, New Delhi",
-        };
+  };
 }
+
 export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
   const { slug, storeName, phone, deliveryFee, address } = loaderData;
+  const [customItems, setCustomItems] = useState<MenuDisplayItem[]>([]);
   const [vegOnly, setVegOnly] = useState(false);
   const [cartCount, setCartCount] = useState(0);
   const [subtotal, setSubtotal] = useState(0);
@@ -71,7 +145,12 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
   const [errorMsg, setErrorMsg] = useState("");
   const [placedMsg, setPlacedMsg] = useState("");
 
-  const visibleItems = vegOnly ? ITEMS.filter((i) => i.veg) : ITEMS;
+  useEffect(() => {
+    setCustomItems(loadCustomItemsFromStorage(slug));
+  }, [slug]);
+
+  const allItems = [...customItems, ...ITEMS];
+  const visibleItems = vegOnly ? allItems.filter((i) => i.veg) : allItems;
   const appliedDelivery = orderMode === "Delivery" && subtotal > 0 ? deliveryFee : 0;
   const grandTotal = subtotal + appliedDelivery;
 
@@ -105,11 +184,10 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
       }
 
       const orderRes = await fetch("/razorpay-order", {
-        
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({intent: "create-order",
-                              
+        body: JSON.stringify({
+          intent: "create-order",
           amountInRupees: grandTotal,
           slug,
           orderMode,
@@ -150,8 +228,8 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
             const verifyRes = await fetch("/razorpay-verify", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({intent: "verify-payment",
-                                    
+              body: JSON.stringify({
+                intent: "verify-payment",
                 ...response,
                 orderSummary: {
                   slug,
@@ -401,4 +479,5 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
       </div>
     </div>
   );
-                }
+    }
+      
