@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Route } from "./+types/menu";
+
 type MenuItem = {
   id: string;
   name: string;
@@ -9,8 +10,10 @@ type MenuItem = {
   image?: string;
   isCustom?: boolean;
 };
+
 type OrderMode = "Dine-in" | "Takeaway" | "Delivery";
 type PayMethod = "Pay Later" | "Razorpay";
+
 const DEFAULT_ITEMS: MenuItem[] = [
   {
     id: "1",
@@ -63,6 +66,7 @@ function extractImageUrl(text: string): string | undefined {
   const urlMatch = text.match(/(https?:\/\/[^\s|]+)/i);
   return urlMatch ? urlMatch[1] : undefined;
 }
+
 function parseItem(
   rawText: string,
   idx: number,
@@ -70,8 +74,10 @@ function parseItem(
 ): MenuItem | null {
   const rawClean = rawText.trim();
   if (!rawClean) return null;
+
   const foundImg = (explicitImage || extractImageUrl(rawClean) || "").trim();
   const withoutUrl = rawClean.replace(/(https?:\/\/[^\s|]+)/gi, "").trim();
+
   const m = withoutUrl.match(
     /^(.*?)\s*[-–—:|@]\s*₹?\s*(\d+(?:\.\d+)?)\s*$/
   );
@@ -81,6 +87,7 @@ function parseItem(
   const nonVeg = ["chicken", "mutton", "egg", "fish", "non-veg", "non veg"].some(
     (k) => lower.includes(k)
   );
+
   return {
     id: `custom-${idx}-${name.toLowerCase().replace(/\s+/g, "-")}`,
     name: name || withoutUrl || rawClean,
@@ -91,6 +98,7 @@ function parseItem(
     isCustom: true,
   };
 }
+
 function loadCustomItems(slug: string): MenuItem[] {
   if (typeof window === "undefined") return [];
   const keys = Array.from(
@@ -129,6 +137,7 @@ function loadCustomItems(slug: string): MenuItem[] {
   }
   return list;
 }
+
 function ensureRazorpay(): Promise<boolean> {
   return new Promise((resolve) => {
     if (typeof window === "undefined") return resolve(false);
@@ -141,6 +150,7 @@ function ensureRazorpay(): Promise<boolean> {
     document.body.appendChild(s);
   });
 }
+
 export async function loader({ params }: Route.LoaderArgs) {
   const slug = params.slug || "chhoti-haveli";
   const storeName =
@@ -155,6 +165,7 @@ export async function loader({ params }: Route.LoaderArgs) {
     address: "Heritage Dining · Manak Vihar, Ashok Nagar, New Delhi",
   };
 }
+
 export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
   const { slug, storeName, phone, deliveryFee, address } = loaderData;
   const [customItems, setCustomItems] = useState<MenuItem[]>([]);
@@ -170,9 +181,11 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState("");
   const [doneMsg, setDoneMsg] = useState("");
+
   useEffect(() => {
     setCustomItems(loadCustomItems(slug));
   }, [slug]);
+
   const allItems = useMemo(
     () => [...customItems, ...DEFAULT_ITEMS],
     [customItems]
@@ -188,8 +201,10 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
       ),
     [allItems, vegOnly, catFilter]
   );
+
   const deliveryCharge = mode === "Delivery" && subtotal > 0 ? deliveryFee : 0;
   const totalPayable = subtotal + deliveryCharge;
+
   function finishOrder(payLabel: string) {
     const note = locationNote.trim() ? ` (${locationNote.trim()})` : "";
     setDoneMsg(
@@ -200,6 +215,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
     setLocationNote("");
     setCheckoutOpen(false);
   }
+
   async function onConfirmOrder() {
     if (totalPayable < 1 || busy) return;
     setErrMsg("");
@@ -293,6 +309,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
       setBusy(false);
     }
   }
+
   return (
     <div className="min-h-screen bg-[#FAF5EC] text-[#2C1E16] pb-32 p-4">
       <div className="max-w-2xl mx-auto space-y-5">
@@ -302,65 +319,8 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
               <span className="h-1.5 w-1.5 rounded-full bg-[#B5654B] animate-pulse" />
               Estd 2024 · Curated Experience
             </span>
-            <span className="text-[11px] uppercase tracking-wider text-[#8C7762]">
-              {slug}
-            </span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-wide text-[#7A3B28]">
-            {storeName}
-          </h1>
-          <p className="text-xs italic text-[#6E5A48] mt-1">{address}</p>
-
-          <div className="mt-4 pt-3.5 border-t border-[#C89D54]/25 flex flex-wrap items-center justify-between gap-2.5">
-            <a
-              href={`tel:${phone}`}
-              className="rounded-2xl bg-[#F4EAD7] hover:bg-[#ECE0C8] border border-[#C89D54]/45 px-3.5 py-2 text-xs font-semibold text-[#6E3927] transition active:scale-95"
-            >
-              Concierge · {phone}
-            </a>
-            <button
-              type="button"
-              onClick={() => setVegOnly((v) => !v)}
-              className={`rounded-2xl border px-3.5 py-2 text-xs font-semibold transition active:scale-95 ${
-                vegOnly
-                  ? "bg-emerald-100 border-emerald-600 text-emerald-800"
-                  : "bg-[#F4EAD7] border-[#C89D54]/40 text-[#5D4B3B]"
-              }`}
-            >
-              {vegOnly ? "Pure Veg: ON" : "Pure Veg Only"}
-            </button>
-          </div>
-        </header>
-        <section className="space-y-2">
-          <div className="flex items-center justify-between px-1">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A6652]">
-              Dining Mode
-            </p>
-            {mode === "Delivery" && (
-              <span className="text-[11px] font-semibold text-[#8E432C]">
-                Delivery Fee: ₹{deliveryFee}
-              </span>
-            )}
-          </div>
-          <div className="grid grid-cols-3 gap-2 p-1.5 rounded-2xl bg-[#F3E9D6] border border-[#C89D54]/35">
-            {(["Dine-in", "Takeaway", "Delivery"] as OrderMode[]).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setMode(m)}
-                className={`rounded-xl py-2.5 text-xs font-semibold transition active:scale-95 ${
-                  mode === m
-                    ? "bg-gradient-to-r from-[#B8694E] to-[#9A4E35] text-[#FFFDF9] font-bold shadow"
-                    : "text-[#6A5745] hover:text-[#2C1E16]"
-                }`}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
-        </section>
-        <section className="flex items-center gap-2 overflow-x-auto pb-1">
-          {categories.map((c) => (
+            <span className="text-[11px]
+                  {categories.map((c) => (
             <button
               key={c}
               type="button"
@@ -375,11 +335,13 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
             </button>
           ))}
         </section>
+
         {doneMsg && (
           <div className="rounded-2xl bg-emerald-50 border border-emerald-500/40 p-4 text-xs font-medium text-emerald-900">
             {doneMsg}
           </div>
         )}
+
         <section className="space-y-3">
           {visibleItems.map((item) => {
             const showPhoto = Boolean(item.image) && !brokenImgs[item.id];
@@ -431,6 +393,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                     ₹{item.price}
                   </p>
                 </div>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -447,6 +410,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
             );
           })}
         </section>
+
         {cartCount > 0 && !checkoutOpen && (
           <div className="fixed bottom-4 inset-x-4 max-w-2xl mx-auto z-30 rounded-2xl bg-[#FFFDF9]/95 border-2 border-[#C89D54]/60 px-4 py-3.5 flex items-center justify-between gap-3 shadow-xl">
             <div className="min-w-0">
@@ -457,6 +421,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                 {cartCount} item(s) · ₹{totalPayable}
               </p>
             </div>
+
             <button
               type="button"
               onClick={() => {
@@ -469,6 +434,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
             </button>
           </div>
         )}
+
         {cartCount > 0 && checkoutOpen && (
           <section className="rounded-3xl bg-[#FFFDF9] border-2 border-[#C89D54]/55 p-5 space-y-4 shadow-xl">
             <div className="flex items-center justify-between border-b border-[#C89D54]/25 pb-3">
@@ -491,6 +457,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                 Close
               </button>
             </div>
+
             <input
               type="text"
               value={locationNote}
@@ -504,6 +471,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
               }
               className="w-full rounded-2xl bg-[#FAF5EC] border border-[#C89D54]/45 focus:border-[#8E432C] focus:outline-none px-3.5 py-2.5 text-xs text-[#2C1E16]"
             />
+
             <div className="space-y-2">
               <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7A6652]">
                 Payment Method
@@ -528,15 +496,21 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                 ))}
               </div>
             </div>
-<div className="rounded-2xl bg-[#FAF5EC] border border-[#C89D54]/35 p-3 text-[11px] text-[#6A5745]">
+
+            {payMethod === "Razorpay" && (
+              <div className="rounded-2xl bg-[#FAF5EC] border border-[#C89D54]/35 p-3 text-[11px] text-[#6A5745]">
                 <p>
                   Payment Razorpay checkout se verify hoga. Bina verified payment ke order confirm nahi hoga.
                 </p>
+              </div>
+            )}
+
             {errMsg && (
               <div className="rounded-xl bg-rose-50 border border-rose-300 p-3 text-xs text-rose-800">
                 {errMsg}
               </div>
             )}
+
             <div className="border-t pt-3 space-y-1.5 text-xs">
               <div className="flex justify-between text-[#6A5745]">
                 <span>Items Total</span>
@@ -553,6 +527,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                 <span className="text-[#8E432C] text-base">₹{totalPayable}</span>
               </div>
             </div>
+
             <button
               type="button"
               disabled={busy}
@@ -570,4 +545,4 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
       </div>
     </div>
   );
-        }
+                      }
