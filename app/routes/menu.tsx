@@ -557,16 +557,15 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                 ))}
               </div>
             </div>
-
-            {payMethod === "Razorpay" && (
-              <div className="rounded-2xl bg-[#FAF5EC] border border-[#
-                                Payment Razorpay checkout se verify hoga. Bina verified payment ke order confirm nahi hoga.
+<div className="rounded-2xl bg-[#FAF5EC] border border-[#C89D54]/35 p-3 text-[11px] text-[#6A5745]">
+                <p>
+                  Payment Razorpay checkout se verify hoga. Bina verified payment ke order confirm nahi hoga.
+                </p>
+            {errMsg && (
+              <div className="rounded-xl bg-rose-50 border border-rose-300 p-3 text-xs text-rose-800">
+                {errMsg}
               </div>
             )}
-            {errMsg && (
-              <div>{errMsg}</div>
-            )}
-        )}
             <div className="border-t pt-3 space-y-1.5 text-xs">
               <div className="flex justify-between text-[#6A5745]">
                 <span>Items Total</span>
