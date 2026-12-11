@@ -567,7 +567,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
               <div>{errMsg}</div>
             )}
         )}
-            <div className="border-t border-[#C89D54]/25 pt-3 space-y-1.5 text-xs">
+            <div className="border-t pt-3 space-y-1.5 text-xs">
               <div className="flex justify-between text-[#6A5745]">
                 <span>Items Total</span>
                 <span>₹{subtotal}</span>
