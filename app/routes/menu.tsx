@@ -554,10 +554,28 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
 
         {count > 0 && open && (
           <section className="rounded-3xl bg-[#FFFDF9] border-2 border-[#C89D54]/60 p-5 space-y-4 shadow-xl">
-                        </button 
-                        </div>
-        )}
-
+              {count > 0 && open && (
+          <section className="rounded-3xl bg-[#FFFDF9] border-2 border-[#C89D54]/60 p-5 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#C89D54]/30 pb-3">
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.16em] text-[#8E432C] font-bold">
+                  Order Summary
+                </p>
+                <h2 className="font-serif text-base font-bold text-[#7A3B28] mt-0.5">
+                  Checkout · {mode}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setErr("");
+                  setOpen(false);
+                }}
+                className="rounded-full border border-[#C89D54]/50 bg-[#FBF6EC] px-3.5 py-1.5 text-xs font-semibold text-[#6A5745]"
+              >
+                Close
+              </button>
+            </div>
         {/* Expanded Checkout Panel */}
         {count > 0 && open && (
           <section className="rounded-3xl bg-[#FFFDF9] border-2 border-[#C89D54]/60 p-5 space-y-4 shadow-xl">
