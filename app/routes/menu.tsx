@@ -563,11 +563,9 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                                 Payment Razorpay checkout se verify hoga. Bina verified payment ke order confirm nahi hoga.
               </div>
             )}
-                            {errMsg ? (
-              <div className="p-3 rounded-xl bg-rose-50 text-xs text-rose-800">
-                {errMsg}
-              </div>
-            ) : null}
+            {errMsg && (
+              <div>{errMsg}</div>
+            )}
         )}
             <div className="border-t border-[#C89D54]/25 pt-3 space-y-1.5 text-xs">
               <div className="flex justify-between text-[#6A5745]">
