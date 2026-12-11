@@ -190,8 +190,8 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
         )}
 
         {count > 0 && open && (
-          <section className="rounded-3xl bg-[#FFFDF9] border-2 border-[#C89
-                    <div className="flex items-center justify-between border-b border-[#C89D54]/25 pb-3">
+          <section className="rounded-3xl bg-[#FFFDF9] border-2 border-[#C89D54]/55 p-5 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#C89D54]/25 pb-3">
               <div>
                 <p className="text-[10px] uppercase tracking-[0.16em] text-[#8E432C] font-bold">Order Summary</p>
                 <h2 className="text-base font-bold text-[#2C1E16] mt-0.5">Checkout · {mode}</h2>
@@ -222,4 +222,4 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
       </div>
     </div>
   );
-}
+                }
