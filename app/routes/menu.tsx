@@ -600,4 +600,4 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
       </div>
     </div>
   );
-}
+        }
