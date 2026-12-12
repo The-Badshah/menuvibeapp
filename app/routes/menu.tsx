@@ -567,12 +567,12 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                         x.veg
                           ? "bg-[#F6F3EA] border-[#8FA893] text-[#3B5940]"
                           : "bg-[#FDF2F0] border-[#D8988B] text-[#8E3B2E]"
-                       }}
+                       }`}
                   >
                     <span
                       className={`h-2 w-2 rounded-xs ${
                         x.veg ? "bg-emerald-600" : "bg-rose-600"
-                      }}
+                      }`}
                     />
                     <span>{x.custom ? "Haveli Special" : x.badge}</span>
                   </span>
@@ -592,7 +592,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                 </button>
               </div>
             );
-          )}
+          })}
         </section>
 
         {/* Bottom Floating Checkout Bar */}
@@ -606,6 +606,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                 ({mode})
               </p>
             </div>
+
             <button
               type="button"
               onClick={() => {
@@ -619,6 +620,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
             </button>
           </div>
         )}
+
         {/* Checkout Drawer */}
         {count > 0 && open && (
           <section className="rounded-3xl bg-[#FFFDF8] border-2 border-[#C89D54]/65 p-5 space-y-4 shadow-xl">
@@ -656,8 +658,9 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
               }
               className="w-full rounded-2xl bg-[#FBF6EC] border border-[#C89D54]/50 focus:border-[#8E432C] focus:outline-none px-3.5 py-2.5 text-xs text-[#2C1A12]"
             />
+
             <div className="space-y-2">
-              <p></p> className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7A6652]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7A6652]">
                 Payment Method
               </p>
               <div className="grid grid-cols-2 gap-2.5">
@@ -673,13 +676,14 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                       pay === pm
                         ? "bg-[#F4E3C3] text-[#7A3B28] border-[#8E432C]"
                         : "bg-[#FBF6EC] text-[#6A5745] border-[#C89D54]/40"
-                    )}
+                    }`}
                   >
                     {pm}
                   </button>
-                )}
+                ))}
               </div>
             </div>
+
             {pay === "Razorpay" && (
               <div className="rounded-2xl bg-[#FBF6EC] border border-[#C89D54]/40 p-3 text-[11px] text-[#6A5745]">
                 <p>
@@ -688,11 +692,13 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                 </p>
               </div>
             )}
+
             {err && (
               <div className="rounded-xl bg-rose-50 border border-rose-300 p-3 text-xs text-rose-800">
                 {err}
               </div>
             )}
+
             <div className="border-t border-[#C89D54]/25 pt-3 space-y-1.5 text-xs">
               <div className="flex justify-between text-[#6A5745]">
                 <span>Items Total</span>
@@ -709,6 +715,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                 <span className="text-[#8E432C] text-base">₹{total}</span>
               </div>
             </div>
+
             <button
               type="button"
               disabled={busy}
@@ -726,5 +733,5 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
       </div>
     </div>
   );
-                                           }
+                      }
                      
