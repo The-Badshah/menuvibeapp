@@ -572,7 +572,6 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
                 Close
               </button>
             </div>
-
             <input
               type="text"
               value={note}
