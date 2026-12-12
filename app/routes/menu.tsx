@@ -550,7 +550,6 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
               <span aria-hidden="true">→</span>
             </button>
           </div>
-        )}
         {count > 0 && open && (
           <section className="rounded-3xl bg-[#FFFDF9] border-2 border-[#C89D54]/60 p-5 space-y-4 shadow-xl">
             <div className="flex items-center justify-between border-b border-[#C89D54]/30 pb-3">
