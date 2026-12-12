@@ -551,7 +551,6 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
             </button>
           </div>
         )}
-
         {count > 0 && open && (
           <section className="rounded-3xl bg-[#FFFDF9] border-2 border-[#C89D54]/60 p-5 space-y-4 shadow-xl">
             <div className="flex items-center justify-between border-b border-[#C89D54]/30 pb-3">
@@ -587,7 +586,6 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
               }
               className="w-full rounded-2xl bg-[#FBF6EC] border border-[#C89D54]/50 focus:border-[#8E432C] focus:outline-none px-3.5 py-2.5 text-xs text-[#2B1D14]"
             />
-
             <div className="space-y-2">
               <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7A6652]">
                 Payment Method
