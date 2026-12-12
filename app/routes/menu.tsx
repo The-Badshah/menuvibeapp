@@ -554,8 +554,7 @@ export default function StoreMenuPage({ loaderData }: Route.ComponentProps) {
 
         {count > 0 && open && (
           <section className="rounded-3xl bg-[#FFFDF9] border-2 border-[#C89D54]/60 p-5 space-y-4 shadow-xl">
-            <div classNa
-                            <div>
+            <div className="flex items-center justify-between border-b border-[#C89D54]/30 pb-3">
                 <p className="text-[10px] uppercase tracking-[0.16em] text-[#8E432C] font-bold">
                   Order Summary
                 </p>
